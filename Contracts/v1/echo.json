@@ -1,0 +1,6 @@
+{
+  "name": {"native": "native.echo", "web": "web.echo"},
+  "inputSchema": {"type":"object","required":["text"],"properties":{"text":{"type":"string"}}},
+  "outputSchema": {"type":"object","required":["text"],"properties":{"text":{"type":"string"}}},
+  "example": {"input":{"text":"你好"},"output":{"text":"你好"}}
+}

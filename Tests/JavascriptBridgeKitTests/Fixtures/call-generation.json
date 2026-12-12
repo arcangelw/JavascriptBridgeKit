@@ -1,0 +1,11 @@
+[
+  {"fields": {}, "valid": true},
+  {"fields": {"generation": 1}, "valid": true},
+  {"fields": {"generation": 9007199254740991}, "valid": true},
+  {"fields": {"generation": 0}, "valid": false},
+  {"fields": {"generation": -1}, "valid": false},
+  {"fields": {"generation": 1.5}, "valid": false},
+  {"fields": {"generation": "1"}, "valid": false},
+  {"fields": {"generation": true}, "valid": false},
+  {"fields": {"generation": null}, "valid": false}
+]

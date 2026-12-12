@@ -1,0 +1,25 @@
+[
+  {
+    "v": 1,
+    "kind": "call",
+    "session": "64008d77-b362-4eaa-aee8-a99a22a758e1",
+    "document": "64008d77-b362-4eaa-aee8-a99a22a758e2",
+    "id": "64008d77-b362-4eaa-aee8-a99a22a758e3",
+    "name": "native.hold",
+    "payload": true,
+    "ok": true,
+    "value": 8
+  },
+  {
+    "v": 1,
+    "kind": "call",
+    "session": "64008d77-b362-4eaa-aee8-a99a22a758e1",
+    "document": "64008d77-b362-4eaa-aee8-a99a22a758e2",
+    "id": "64008d77-b362-4eaa-aee8-a99a22a758e4",
+    "name": "native.hold",
+    "payload": true,
+    "ok": false,
+    "retired": true,
+    "error": { "code": "invalidated", "message": "invalidated" }
+  }
+]
