@@ -44,7 +44,7 @@ Scripts/verify.sh
 | `package` | 以独立 SwiftPM scheme 重新构建并执行包测试。这里的用例也纳入 `ios`，两个总数有重叠。 |
 | `docs` | DocC 将警告视为错误。从显式公开符号逐项核对中文摘要、参数、返回值和异常，检查代理基类和六个回调可以覆写。 |
 
-`web` 阶段还在 Node VM 中检查首页缺少 SDK 时的提示。片段比对和 VM 测试都不验证整份 HTML 或完整 CSP，也不执行浏览器的 `script-src` 策略。改动脚本加载策略后，应在 WKWebView 中打开受影响的页面验证交互。
+`web` 阶段还在 Node VM 中检查首页缺少 SDK 时的提示、拒绝页的授权快照和未发送状态，并运行类型包 README 的首个 TypeScript 示例，核对回显契约、接口冲突和页面恢复。片段比对和 VM 测试都不验证整份 HTML 或完整 CSP，也不执行浏览器的 `script-src` 策略。改动脚本加载策略后，应在 WKWebView 中打开受影响的页面验证交互。
 
 用 `xcrun simctl list devices available` 查询设备。若要指定环境，可在命令前加 `SIMULATOR_UDID="$DEVICE_UDID" REQUIRE_RUNTIME=26.5`。HTTPS 用例需要脚本创建的端口和测试信任锚，单独在 Xcode 点这个测试不会自动启动服务。
 
@@ -65,6 +65,8 @@ HTTPS 服务仅向测试进程传递临时文件路径。脚本退出时移除�
 | 页面驻留和关闭 | [会话测试](../Examples/BridgeDemo/Tests/BrowserTests+Session.swift) 检查场景实际建窗、缓存恢复、握手超时、重复挂起和关闭后的释放。分别在宿主预装脚本和网页脚本中定义全局 `event`，核对四个监听器都进入原生、隐藏调用独立结束。[Web 测试](../WebSDK/tests/bridge.test.mjs)控制激活与恢复的先后顺序，核对单次握手和临时监听器清理。 |
 | 共享信号与报文 | [浏览器调用](../Examples/BridgeDemo/Tests/BrowserTests+Calls.swift)和[重入测试](../WebSDK/tests/reentry.test.mjs)对照正常中止、事件受阻、单独派发同名事件和结算时换页。同源子窗口共享信号受阻后按正反顺序注入传输失败，另测先断联、混合请求和控制槽占用。 |
 | 可选代际 | [共享样本](../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json)覆盖 Schema、[Swift](../Tests/JavascriptBridgeKitTests/SessionTests.swift) 和 [Web](../WebSDK/tests/contract.test.mjs) 的 `call`、`cancel`，以及 Schema 和 Web 的 `event`。非法代际不触发方法或事件，挂起的调用仍能正常返回。 |
+| 控制报文 | [共享样本](../Tests/JavascriptBridgeKitTests/Fixtures/control-fields.json)核对 Schema 及两端的 `id`、`name` 校验。Swift 验证 `ready`、`confirm` 和 `cancel`，Web 验证 `cancel` 和 `retire`。非法字段不能绑定文档、中止挂起的执行或结束驻留。 |
+| 拒绝页 | [宿主测试](../Examples/BridgeDemo/Tests/BrowserTests+Session.swift)区分主文档来源被拒（`forbiddenOrigin`）与网页调用未发送（`notReady`），确认重载后首次进入业务。[直接通道测试](../Tests/JavascriptBridgeKitTests/PageTransportTests.swift)另行验证未授权报文在原生分派前被拒绝。 |
 | 演示与外观 | [UI 测试](../Examples/BridgeDemo/UITests/DemoUITests.swift) 操作两套界面、真实网页、业务弹窗和双实例。[颜色测试](../Examples/BridgeDemo/Tests/BrowserTests+Appearance.swift) 在主执行器和独立任务中解析四组颜色，核对按钮与状态文字的对比度。 |
 
 [测试清单](../Scripts/xctest-baseline.txt) 固定 53 个行为标识，其中 10 个属于独立包。[符号清单](../Scripts/public-symbols.txt) 固定 76 个公开标识。运行时另从当前源码发现新增用例及跨文件扩展，并逐项核对真实结果树。以下命令可单独检查结果，`RESULT` 指向本次的 `BridgeDemo.xcresult` 或 `JavascriptBridgeKit.xcresult`。

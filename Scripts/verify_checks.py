@@ -26,7 +26,7 @@ def manifest(text):
     require([(t["name"], t["type"]) for t in targets] == [(library, "regular"), (library + "Tests", "test")],
             "包 target 集合异常")
     resources = [["Resources/bridge.js"], ["Fixtures/v1.json", "Fixtures/ambiguous-envelopes.json",
-                                          "Fixtures/call-generation.json"]]
+                                          "Fixtures/call-generation.json", "Fixtures/control-fields.json"]]
     for target, paths in zip(targets, resources):
         require(not target["settings"] and sorted((r["path"], list(r["rule"])) for r in target["resources"])
                 == sorted((path, ["copy"]) for path in paths), f'{target["name"]} 的资源或编译设置异常')

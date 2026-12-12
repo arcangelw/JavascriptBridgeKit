@@ -8,7 +8,7 @@ App 通过 SwiftPM 携带 [bridge.js](../Sources/JavascriptBridgeKit/Resources/b
 
 | 时机 | 网页需要做什么 |
 | --- | --- |
-| 主文档启动 | 先检查 `window.JavascriptBridge`。缺失时提示用户在 App 打开。尽早 `register` 网页方法、用 `on` 订阅事件，捕获同步异常。 |
+| 主文档启动 | 用自有属性描述符检查 `window.JavascriptBridge` 和所需方法，避免触发同名 getter。缺失时提示用户在 App 打开，占名冲突时停用交互。尽早 `register` 网页方法、用 `on` 订阅事件，捕获同步异常。 |
 | 发起调用 | 等待 `ready()`，再 `call` 并检查返回字段。两者都可能拒绝。就绪后再次 `ready()` 会发起会话确认，适合在恢复交互时使用。 |
 | 取消工作 | 发起方创建 `AbortController`，给 `call` 的第三个参数传 `{ signal: controller.signal }`，需要取消时调用 `controller.abort()`。网页处理原生请求时，把处理器第二个参数中的 `signal` 传给耗时操作。 |
 | 离开或恢复 | `pagehide` 时清理页面任务。从往返缓存恢复时在 `pageshow` 的 `event.persisted` 分支重新等待就绪。同一文档的注册和未撤销订阅仍在，避免重复安装。 |
@@ -21,7 +21,7 @@ App 通过 SwiftPM 携带 [bridge.js](../Sources/JavascriptBridgeKit/Resources/b
 
 1. 在 [src/](src/) 修改运行时。新增模块时同步更新 [generate.mjs](generate.mjs) 的有序清单。执行 `npm --prefix WebSDK run generate`，由生成器将源码合并到同一严格模式闭包。
 2. 执行 `Scripts/verify.sh web`。[模板检查](verify-template.mjs)在两个独立进程中生成临时文件，逐字节比对两份输出及交付模板，核对三个替换点。负例覆盖漏生成、非确定性输出与重复占位符。Node 行为测试直接加载交付模板。
-3. 同一阶段会从 `.tgz` 安装类型包，在仓库外的干净目录执行 `npm ci --offline`。[消费测试](tests/package-consumer.mjs)会拼接类型包 README 的全部 `ts` 代码块与 `consumer.ts`，用两种 ESM 配置核对编译、反例诊断、类型导入擦除和库存校验。[重入测试](tests/reentry.test.mjs)还会单独运行首个 `ts` 代码块，检查旧组件清理不会注销新处理器。修改示例时保留首块独立运行能力。
+3. 同一阶段会从 `.tgz` 安装类型包，在仓库外的干净目录执行 `npm ci --offline`。[消费测试](tests/package-consumer.mjs)会拼接类型包 README 的全部 `ts` 代码块与 `consumer.ts`，用两种 ESM 配置核对编译、反例诊断、类型导入擦除和库存校验。[重入测试](tests/reentry.test.mjs)还会单独运行首个 `ts` 代码块，核对 `web.echo` 输入输出、占名冲突、接口失效、页面恢复和处理器交接。修改示例时保留首块独立运行能力。
 4. 改动交付模板后，在有 Xcode 的环境运行 `Scripts/verify.sh consumer`，核对 App 内只有一份脚本且与模板字节相同。
 
 ## 运行时边界

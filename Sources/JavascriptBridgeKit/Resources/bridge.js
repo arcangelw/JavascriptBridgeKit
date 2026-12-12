@@ -632,6 +632,12 @@
 
   let executing = 0
 
+  function checkControlName(packet) {
+    if (!("name" in packet)) return
+    if (typeof packet.name !== "string") fail("invalidMessage")
+    checkName(packet.name)
+  }
+
   async function receive(wire) {
     const context = residence
     const deadline = now() + duration
@@ -646,6 +652,8 @@
       if (kind === "retire") {
         if (!validGeneration(packet.generation) || !validCode(packet.reason)) fail("invalidMessage")
         if (packet.generation !== context.generation) fail("navigationChanged")
+        if ("id" in packet && !validID(id)) fail("invalidMessage")
+        checkControlName(packet)
         retire(context, packet.reason)
         return success(null)
       }
@@ -653,6 +661,7 @@
       if (!context.ready) fail("notReady")
       if ("generation" in packet && !validGeneration(packet.generation)) fail("invalidMessage")
       if (kind === "cancel") {
+        checkControlName(packet)
         if (!context.ready.capabilities.includes("cancel")) fail("unsupportedFeature")
         context.executions.get(id)?.stop("cancelled")
         return success(null)
@@ -693,6 +702,7 @@
     }
 
     function dispatch() {
+      // 快照只固定成员。前一个监听器可能同步取消执行、结束驻留或耗尽期限。
       const snapshot = Array.from(listeners.get(name) ?? [])
       for (const listener of snapshot) {
         if (!running()) return

@@ -64,7 +64,7 @@ extension DemoScenario {
         case .recovery:
             [
                 "在允许来源注册 native.held，点「挂起旧调用」，在最近结果中确认请求正在等待。",
-                "进入「拒绝页」，检查 forbiddenOrigin 和原生业务进入 0 次。点「重载」回到允许页。",
+                "进入「拒绝页」。宿主拒绝主文档来源（forbiddenOrigin），原生业务进入 0 次。网页未完成握手，调用未发送（notReady）。点「重载」回到允许页。",
                 "回显一次，再释放旧结果。新页面应保持原值。用后退、前进验证恢复后仍能调用。",
             ]
         case .pair:

@@ -1,0 +1,16 @@
+[
+  {"fields": {}, "valid": true},
+  {"fields": {"id": "64008d77-b362-4eaa-aee8-a99a22a758e2"}, "valid": true},
+  {"fields": {"name": "app.notice"}, "valid": true},
+  {"fields": {"id": "64008d77-b362-4eaa-aee8-a99a22a758e2", "name": "web.echo", "extra": true}, "valid": true},
+  {"fields": {"id": 3}, "valid": false, "error": "invalidMessage"},
+  {"fields": {"id": null}, "valid": false, "error": "invalidMessage"},
+  {"fields": {"id": "64008D77-B362-4EAA-AEE8-A99A22A758E2"}, "valid": false, "error": "invalidMessage"},
+  {"fields": {"id": "64008d77-b362-1eaa-aee8-a99a22a758e2", "name": "web.echo"}, "valid": false, "error": "invalidMessage"},
+  {"fields": {"name": 3}, "valid": false, "error": "invalidMessage"},
+  {"fields": {"name": null}, "valid": false, "error": "invalidMessage"},
+  {"fields": {"name": "bridge.echo"}, "valid": false, "error": "invalidName"},
+  {"fields": {"name": "web.Echo"}, "valid": false, "error": "invalidName"},
+  {"fields": {"id": "64008d77-b362-4eaa-aee8-a99a22a758e2", "name": "single"}, "valid": false, "error": "invalidName"},
+  {"fields": {"id": "", "name": "bridge.echo"}, "valid": false, "error": "invalidMessage"}
+]

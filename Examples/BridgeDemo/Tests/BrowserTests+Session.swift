@@ -187,13 +187,19 @@ extension BrowserTests {
         let diagnostic = try await js(
             old.webView,
             """
-            for(let n=0;n<100 && document.querySelector('output')?.textContent!=='forbiddenOrigin';n++)
-              await new Promise(r=>setTimeout(r,10));
-            return document.querySelector('output').textContent
+            for (let n = 0; n < 100; n++) {
+              if (window.hostDenial && document.querySelector('#attempt')?.textContent) break
+              await new Promise(resolve => setTimeout(resolve, 10))
+            }
+            return ['reason', 'calls', 'attempt'].map(id => document.getElementById(id)?.textContent).join('|')
             """)
-        XCTAssertEqual(diagnostic, "forbiddenOrigin")
+        XCTAssertEqual(diagnostic, "主文档来源被拒 · forbiddenOrigin|来源检查时原生业务进入 0 次|业务调用未发送 · notReady")
+        XCTAssertTrue(first.entries.first?.hasSuffix("主文档来源被拒 · forbiddenOrigin · 原生业务进入 0 次") == true)
+        XCTAssertFalse(first.entries.contains { $0.contains("Web → Swift · native.denied") })
         first.perform(.reload)
         try await wait { old.state == .ready }
+        let count = try await js(old.webView, "return String(await JavascriptBridge.call('native.denied', null))")
+        XCTAssertEqual(count, "1")
         old.handleNavigation(.processTerminated, from: second.bridge.webView)
         XCTAssertEqual(old.state, .ready)
         router.webViewWebContentProcessDidTerminate(old.webView)

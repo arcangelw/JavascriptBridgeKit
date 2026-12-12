@@ -49,7 +49,7 @@ export interface HandlerContext {
 }
 
 /**
- * 撤销本次订阅。可重复调用，当前已经取得的分发快照保持不变。
+ * 撤销本次订阅。可重复调用，不改变当前事件快照中的成员。
  * @returns 无返回值。
  */
 export type Unsubscribe = () => void
@@ -122,7 +122,8 @@ export interface JavascriptBridge {
    * 订阅 Swift 向网页投递的事件。同一函数可多次订阅，每次返回独立的撤销函数。
    *
    * @remarks
-   * 订阅随文档保留。组件卸载时撤销自己的订阅，已开始分发的事件仍按原快照调用监听器。
+   * 订阅随文档保留，组件卸载时应撤销自己的订阅。分发开始时固定监听器集合，增删订阅只影响后续事件。
+   * 若当前执行被取消、到期或页面驻留结束，SDK 停止调用剩余监听器。
    *
    * @param name - 事件名，例如 `inventory.changed`。
    * @param listener - 接收事件载荷。监听器按快照顺序同步调用，异常相互隔离。

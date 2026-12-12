@@ -81,14 +81,17 @@ import WebKit
         deniedCalls = 0
     }
 
-    func showDenial(in view: WKWebView) {
+    func showDenial(in view: WKWebView) -> String {
+        // 这是主文档提交时的授权结果和计数快照。网页单独报告 SDK 是否发出了调用。
+        let code = BridgeError.Code.forbiddenOrigin.rawValue
+        let count = deniedCalls
         view.callAsyncJavaScript(
             """
             if (location.origin !== 'https://denied.invalid') return
             window.hostDenial = {code, count}
             dispatchEvent(new Event('host-denial'))
-            """, arguments: ["code": BridgeError.Code.forbiddenOrigin.rawValue, "count": deniedCalls],
+            """, arguments: ["code": code, "count": count],
             in: nil, in: .page, completionHandler: nil)
-        log?("Web → Swift · native.denied · 业务进入 \(deniedCalls)")
+        return "主文档来源被拒 · \(code) · 原生业务进入 \(count) 次"
     }
 }

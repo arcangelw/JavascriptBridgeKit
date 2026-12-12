@@ -97,23 +97,96 @@ import XCTest
         }
     }
 
-    private func checkGeneration(
+    private func checkSample(
         _ sample: JSONValue, request: [String: JSONValue], on core: BridgeRuntime, origin: BridgeOrigin,
-        expected: JSONValue
+        expected: JSONValue, rememberFrame: (SessionKey) -> Void = { _ in }
     ) async throws -> Bool {
         guard case .object(let fields) = sample["fields"], case .bool(let valid) = sample["valid"] else {
             throw BridgeError(.invalidMessage)
         }
         let packet = request.merging(fields) { _, value in value }
         do {
-            let result = try await core.receive(.object(packet), origin: origin) { _ in }
-            XCTAssertTrue(valid)
+            let result = try await core.receive(.object(packet), origin: origin, rememberFrame: rememberFrame)
+            XCTAssertTrue(valid, "\(packet)")
             XCTAssertEqual(try Wire.result(result), expected)
         } catch let error as BridgeError {
-            XCTAssertFalse(valid)
-            XCTAssertEqual(error.code, .invalidMessage)
+            XCTAssertFalse(valid, "\(packet)")
+            XCTAssertEqual(error.rawCode, sample["error"]?.text ?? "invalidMessage", "\(packet)")
         }
         return valid
+    }
+
+    func testControlFieldsBeforeBindingAndConfirming() async throws {
+        for sample in try samples("control-fields") {
+            let transport = Transport()
+            let origin = try XCTUnwrap(transport.origin)
+            let core = BridgeRuntime(transport: transport, origins: [origin], duration: 10_000_000_000)
+            defer { core.invalidate() }
+            core.apply(.started(.sequence(1)))
+            core.commit(.sequence(1))
+            let (session, complete) = try XCTUnwrap(transport.activations.first)
+            let document = Syntax.id()
+            let capabilities = JSONValue.array([.string("cancel")])
+            var request: [String: JSONValue] = [
+                "v": .number(1), "kind": .string("ready"), "document": .string(document),
+                "session": .string(session.id), "generation": .number(1), "capabilities": capabilities,
+            ]
+            var frames: [SessionKey] = []
+            let valid = try await checkSample(
+                sample, request: request, on: core, origin: origin, expected: .object(["capabilities": capabilities])
+            ) { frames.append($0) }
+            if !valid {
+                XCTAssertTrue(frames.isEmpty)
+                XCTAssertEqual(core.machine.session, session)
+                XCTAssertEqual(core.state, .activating)
+                _ = try await core.receive(.object(request), origin: origin) { frames.append($0) }
+            }
+            XCTAssertEqual(frames, [session.key])
+            complete(.success(document))
+            let bound = try XCTUnwrap(core.machine.session)
+            XCTAssertEqual(bound.document, document)
+            XCTAssertEqual(bound.capabilities, ["cancel"])
+            request["kind"] = .string("confirm")
+            request["capabilities"] = nil
+            _ = try await checkSample(sample, request: request, on: core, origin: origin, expected: .null)
+            let reply = try await core.receive(.object(request), origin: origin) { _ in XCTFail("重复绑定") }
+            XCTAssertEqual(try Wire.result(reply), .null)
+            XCTAssertEqual(core.machine.session, bound)
+            XCTAssertEqual(core.state, .ready)
+        }
+    }
+
+    func testIdentityAndCallEnvelopeTakePrecedenceOverNames() async throws {
+        let transport = Transport()
+        let origin = try XCTUnwrap(transport.origin)
+        let core = BridgeRuntime(transport: transport, origins: [origin], duration: 10_000_000_000)
+        defer { core.invalidate() }
+        guard case .object(var request) = try await startPage(core, on: transport) else { return XCTFail() }
+        request["name"] = .string("bridge.echo")
+        request["payload"] = nil
+        let cases: [(String, [String: JSONValue], BridgeError.Code)] = [
+            (
+                "ready", ["document": .string(Syntax.id()), "generation": .number(1), "capabilities": .array([])],
+                .navigationChanged
+            ),
+            ("confirm", ["generation": .number(2), "id": .null], .navigationChanged),
+            ("cancel", ["session": .string(Syntax.id())], .navigationChanged),
+            ("cancel", ["generation": .number(0)], .invalidMessage),
+            ("call", [:], .invalidMessage),
+            ("call", ["payload": .null, "generation": .number(0)], .invalidMessage),
+            ("call", ["payload": .null], .invalidName),
+        ]
+        for (kind, fields, code) in cases {
+            request["kind"] = .string(kind)
+            let packet = request.merging(fields) { _, value in value }
+            do {
+                _ = try await core.receive(.object(packet), origin: origin) { _ in }
+                XCTFail("意外接受 \(packet)")
+            } catch let error as BridgeError {
+                XCTAssertEqual(error.code, code, "\(packet)")
+            }
+        }
+        XCTAssertEqual(core.state, .ready)
     }
 
     func testCallGenerationMatchesSchemaBeforeDispatch() async throws {
@@ -129,18 +202,18 @@ import XCTest
         }
         for sample in try samples("call-generation") {
             let before = entered
-            let valid = try await checkGeneration(
+            let valid = try await checkSample(
                 sample, request: request, on: core, origin: origin, expected: .bool(true))
             XCTAssertEqual(entered, before + (valid ? 1 : 0))
         }
     }
 
-    func testCancelGenerationMatchesSchemaBeforeStoppingWork() async throws {
+    func testCancelFieldsMatchSchemaBeforeStoppingWork() async throws {
         let transport = Transport()
         let origin = try XCTUnwrap(transport.origin)
         let core = BridgeRuntime(transport: transport, origins: [origin], duration: 10_000_000_000)
         defer { core.invalidate() }
-        let call = try await startPage(core, on: transport)
+        guard case .object(let call) = try await startPage(core, on: transport) else { return XCTFail() }
         let cancel: [String: JSONValue] = [
             "v": .number(1), "kind": .string("cancel"), "id": try XCTUnwrap(call["id"]),
             "session": try XCTUnwrap(call["session"]), "document": try XCTUnwrap(call["document"]),
@@ -153,16 +226,20 @@ import XCTest
             cancelled = Task.isCancelled
             return value
         }
-        for sample in try samples("call-generation") {
+        for sample in try samples("call-generation") + samples("control-fields") {
+            var target = call
+            if let id = sample["fields"]?["id"], Syntax.validID(id.text) { target["id"] = id }
+            let request = JSONValue.object(target)
             cancelled = nil
-            let pending = Task { try await core.receive(call, origin: origin) { _ in } }
+            let pending = Task { try await core.receive(request, origin: origin) { _ in } }
             try await wait { release != nil }
-            let valid = try await checkGeneration(sample, request: cancel, on: core, origin: origin, expected: .null)
+            let valid = try await checkSample(sample, request: cancel, on: core, origin: origin, expected: .null)
             release?.resume()
             release = nil
             let reply = try await pending.value
             try await wait { cancelled != nil }
             XCTAssertEqual(cancelled, valid)
+            XCTAssertEqual(core.state, .ready)
             if valid {
                 XCTAssertEqual(reply, Wire.failure(.cancelled))
             } else {

@@ -25,6 +25,30 @@ test("正式离线页在普通浏览器的首次注册之前降级", () => {
   assert.equal(elements.get("#status").textContent, "此页面需要 App")
 })
 
+test("拒绝页分别展示主文档授权和本地 notReady，未向宿主投递业务", async () => {
+  const source = read("../../Examples/BridgeDemo/App/Web/denied.html").match(/<script>([\s\S]*?)<\/script>/)[1]
+  for (const early of [true, false]) {
+    const env = host()
+    const elements = { "#reason": {}, "#calls": {}, "#attempt": {} }
+    const snapshot = () => env.run('window.hostDenial = { code: "forbiddenOrigin", count: 0 }')
+    if (early) snapshot()
+    let notify
+    const run = env.run(`(document, addEventListener) => {${source}}`)
+    run({ querySelector: key => elements[key] }, (name, handler) => {
+      if (name === "host-denial") notify = handler
+    })
+    await tick()
+    assert.equal(elements["#attempt"].textContent, "业务调用未发送 · notReady")
+    assert.deepEqual(env.sent, [])
+    if (!early) {
+      snapshot()
+      notify()
+    }
+    assert.equal(elements["#reason"].textContent, "主文档来源被拒 · forbiddenOrigin")
+    assert.equal(elements["#calls"].textContent, "来源检查时原生业务进入 0 次")
+  }
+})
+
 test("两端共用原始 wire，非法输入不执行业务", async () => {
   const env = host()
   await env.activate()

@@ -12,7 +12,7 @@
 | [订阅、取消与超时](../../Examples/BridgeDemo/App/Web/index.html) | 先订阅、发事件，再解除订阅、重复发送。分别取消长调用和等待到期 | 解除后计数不变。取消和超时有独立结果，之后仍可回显。 |
 | [自建视图与代理](../../Examples/BridgeDemo/App/ShopPage.swift) | 读取库存、入库、解绑，再触发业务链接、弹窗、宿主通道并打开新文档 | 库存从 7 变为 8。解绑后原视图继续工作，链接和弹窗每次只处理一次。新文档没有 SDK，业务脚本顺序不变。 |
 | [库存模块](../../Examples/BridgeDemo/App/InventoryModule.swift) | 入库后读取异常样本，卸载再读，重装再读 | 错误的数量类型不能覆盖有效值。卸载后返回 `methodNotFound`，重装后读到 8。 |
-| [导航与恢复](../../Examples/BridgeDemo/App/DemoRecovery.swift) | 连续挂起旧调用，进入拒绝页，重载后释放旧结果。另试挂起后立即关闭 | 拒绝页业务进入数为零，迟到结果不改新页。关闭后页面可释放。 |
+| [导航与恢复](../../Examples/BridgeDemo/App/DemoRecovery.swift) | 连续挂起旧调用，进入拒绝页，重载后释放旧结果。另试挂起后立即关闭 | 主文档来源被拒（`forbiddenOrigin`），原生业务进入数为零。网页未握手，`native.denied` 在本地返回 `notReady`，未向原生发送。重载后可调用，迟到结果不改新页。关闭后页面可释放。 |
 | [两个业务视图](../../Examples/BridgeDemo/App/DemoSession.swift) | A 接收事件，重建 B，再用 A 回显。窄屏来回切换 | A 的计数和可用性不变。切换当前显示的视图不会销毁另一个实例。 |
 
 ## 导航和会话

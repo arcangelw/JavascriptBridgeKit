@@ -45,6 +45,8 @@
 
 `id`、`session`、`document` 使用小写 UUID v4。活跃请求的 ID 在同方向同会话内唯一，处理器实际退出后才可重用。接收端通过身份和信封检查后，对 `call` 依次检查名称、重复 ID、执行容量和方法是否存在。
 
+`ready`、`confirm`、`retire` 可附带 `id` 和 `name`，`cancel` 必须带 `id`，可附带 `name`。接收端核实身份后，在绑定文档、确认握手、中止执行或结束驻留之前校验这些字段。`id` 格式错误或 `name` 不是字符串时返回 `invalidMessage`，字符串名称不合规时返回 `invalidName`。显式 `null` 也要校验。合法的附加字段不改变控制操作的目标或协商结果。见[控制报文共享样本](../../Tests/JavascriptBridgeKitTests/Fixtures/control-fields.json)。
+
 SDK 发送 `call`、`event` 和 `cancel` 时省略 `generation`。这三类请求按 `session` 和 `document` 识别目标。若附带 `generation`，接收端只检查它是否为 1 至 `9007199254740991` 的整数，允许与当前代际不同。事件和取消仍需协商对应能力。`ready`、`confirm` 和 `retire` 必须携带 `generation` 并匹配当前代际。
 
 原始报文中的越界数值在解析时即返回 `invalidPayload`。通过解析和会话检查后，`generation` 为零、负数、小数或非数值时返回 `invalidMessage`，不调用处理器、不分发事件，也不取消正在执行的请求。见 [Schema 与两端共用的代际样本](../../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json)。
@@ -76,7 +78,7 @@ Swift 调用方取消任务时，取消和回调在 `MainActor` 上竞争同一�
 
 两端按各自单调时钟计算十秒期限，在定时任务获调度及业务开始前复核。每个发送端有 32 个业务传输槽、1 个握手槽（激活、`ready` 或 `confirm`）和 1 个控制槽（`cancel` 或 `retire`）。控制槽已满时放弃通知。收到取消确认时，处理器仍可能在执行。详见[等待、执行与传输的释放条件](../../docs/design/architecture.md#取消换页与资源释放)。
 
-网页对事件监听器取快照，按顺序同步分发。单个监听器的异常或异步拒绝由 SDK 独立处理。事件成功回执不等待异步工作完成，也不保证页面更新。
+网页在分发开始时固定监听器集合，按订阅顺序同步调用。增删订阅只影响后续事件。若当前执行被取消、到期或页面驻留结束，SDK 停止调用剩余监听器。单个监听器的异常或异步拒绝由 SDK 独立处理。事件成功回执不等待异步工作完成，也不保证页面更新。
 
 ## 数据与预算
 

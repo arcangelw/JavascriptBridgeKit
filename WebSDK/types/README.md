@@ -21,7 +21,7 @@ npm install --save-dev ./vendor/javascriptbridgekit-types-0.1.0.tgz
 
 ## 库存消费示例
 
-**宿主约定**　App 在加载前注册 `inventory.read`，接受 `{"sku":"A1"}`，返回 `{"quantity":7}`。有 `events` 能力时，库存变化由 Swift 发送 `inventory.changed`，载荷与读取结果同形。页面还注册 `web.echo` 供宿主回显。
+**宿主约定**　App 在加载前注册 `inventory.read`，接受 `{"sku":"A1"}`，返回 `{"quantity":7}`。有 `events` 能力时，库存变化由 Swift 发送 `inventory.changed`，载荷与读取结果同形。页面注册的 `web.echo` 接受含字符串 `text` 的对象，只返回该字段，例如 `{"text":"你好"}`。
 
 **网页入口**　把示例保存为 `inventory.ts` 并编译为 ESM。将以下元素和编译后的 `inventory.js` 放到宿主允许的 HTTPS 页面，按实际输出路径调整 `src`。
 
@@ -32,10 +32,41 @@ npm install --save-dev ./vendor/javascriptbridgekit-types-0.1.0.tgz
 <script type="module" src="./inventory.js"></script>
 ```
 
-先订阅再读取，避免错过首次查询期间的变化。`call<T>` 的泛型由调用方指定，无法验证实际响应。这里先将结果视为 `unknown`，让读取和事件共用一份校验。
+先检查窗口上的 SDK 和用到的方法，只读取自有数据属性，避免触发同名 getter。这项检查用于诊断安装冲突，来源授权由 App 负责。先订阅再读取，避免错过首次查询期间的变化。`call<T>` 的泛型由调用方指定，无法验证实际响应。这里先将结果视为 `unknown`，让读取和事件共用一份校验。
 
 ```ts
 import type { JavascriptBridge, Unsubscribe } from "javascriptbridgekit-types"
+
+function ownData(raw: unknown, key: string): unknown {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const field = Object.getOwnPropertyDescriptor(raw, key)
+  return field && Object.prototype.hasOwnProperty.call(field, "value") ? field.value : undefined
+}
+
+const requiredMethods = ["register", "on", "ready", "call"] as const
+type InventoryBridge = Pick<JavascriptBridge, typeof requiredMethods[number]>
+
+function bridgeFor(status: HTMLElement, reload: HTMLButtonElement, expected?: InventoryBridge) {
+  try {
+    const sdk = ownData(window, "JavascriptBridge")
+    if ((!expected || sdk === expected) && requiredMethods.every(key => typeof ownData(sdk, key) === "function")) {
+      return sdk as InventoryBridge
+    }
+    status.textContent = "JavascriptBridge" in window
+      ? "JavascriptBridge 名称冲突或接口不完整"
+      : "此页面需要 App"
+  } catch {
+    status.textContent = "无法检查 JavascriptBridge，请排查名称冲突"
+  }
+  reload.disabled = true
+  return undefined
+}
+
+function webEcho(input: unknown): { text: string } {
+  const text = ownData(input, "text")
+  if (typeof text !== "string") throw new Error("text 必须是字符串")
+  return { text }
+}
 
 export function inventoryRequest(sku: unknown): { sku: "A1" } {
   if (sku !== "A1") throw new Error("sku 必须为 A1")
@@ -43,9 +74,7 @@ export function inventoryRequest(sku: unknown): { sku: "A1" } {
 }
 
 export function inventorySnapshot(raw: unknown): { quantity: number } {
-  const quantity: unknown = raw !== null && typeof raw === "object" && !Array.isArray(raw)
-    ? Object.getOwnPropertyDescriptor(raw, "quantity")?.value
-    : undefined
+  const quantity = ownData(raw, "quantity")
   if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 0) {
     throw new Error("quantity 必须是非负安全整数")
   }
@@ -58,18 +87,22 @@ function describe(error: unknown): string {
 }
 
 export function mountInventory(quantity: HTMLElement, status: HTMLElement, reload: HTMLButtonElement) {
-  const sdk: JavascriptBridge | undefined = window.JavascriptBridge
   reload.disabled = true
-  if (!sdk) {
-    status.textContent = "此页面需要 App"
-    return
-  }
+  const sdk = bridgeFor(status, reload)
+  if (!sdk) return
 
   const life = new AbortController()
   const { signal } = life
-  const active = () => !signal.aborted && window.JavascriptBridge === sdk
   let revision = 0
+  // 拿到撤销函数后才接受事件，清理时先置空，防止同步重入。
   let off: Unsubscribe | undefined
+
+  const active = () => {
+    if (!off) return false
+    if (bridgeFor(status, reload, sdk)) return true
+    dispose()
+    return false
+  }
 
   const apply = (raw: unknown) => {
     if (!active()) return
@@ -80,6 +113,7 @@ export function mountInventory(quantity: HTMLElement, status: HTMLElement, reloa
   }
 
   const read = async () => {
+    if (!active()) return
     const ticket = ++revision
     const current = () => active() && ticket === revision
     try {
@@ -95,25 +129,34 @@ export function mountInventory(quantity: HTMLElement, status: HTMLElement, reloa
   }
 
   const dispose = () => {
-    if (signal.aborted) return
+    if (!off) return
+    const unsubscribe = off
+    off = undefined
     revision++
-    off?.()
     reload.disabled = true
     reload.removeEventListener("click", read)
     window.removeEventListener("pagehide", dispose)
     life.abort()
+    try {
+      unsubscribe()
+    } catch {
+      console.warn("JavascriptBridge.on 撤销订阅失败")
+    }
   }
 
   try {
-    off = sdk.on("inventory.changed", raw => {
+    const unsubscribe = sdk.on("inventory.changed", raw => {
       try {
         apply(raw)
       } catch (error) {
         if (active()) status.textContent = describe(error)
       }
     })
+    if (typeof unsubscribe !== "function") {
+      throw new Error("JavascriptBridge.on 接口不兼容，未返回撤销函数")
+    }
+    off = unsubscribe
   } catch (error) {
-    dispose()
     status.textContent = describe(error)
     return
   }
@@ -124,23 +167,28 @@ export function mountInventory(quantity: HTMLElement, status: HTMLElement, reloa
   return dispose
 }
 
-if (typeof window !== "undefined") {
+function startInventory() {
+  const quantity = document.querySelector<HTMLElement>("#quantity")!
+  const status = document.querySelector<HTMLElement>("#status")!
+  const reload = document.querySelector<HTMLButtonElement>("#reload")!
+  const sdk = bridgeFor(status, reload)
+  if (!sdk) return
   try {
-    window.JavascriptBridge?.register("web.echo", (value, context) => context.signal.aborted ? null : value)
+    sdk.register("web.echo", webEcho)
   } catch (error) {
-    console.error("注册 web.echo 失败", describe(error))
+    reload.disabled = true
+    status.textContent = `注册 web.echo 失败，${describe(error)}`
+    return
   }
 
-  const mount = () => mountInventory(
-    document.querySelector<HTMLElement>("#quantity")!,
-    document.querySelector<HTMLElement>("#status")!,
-    document.querySelector<HTMLButtonElement>("#reload")!
-  )
-  mount()
+  const mount = () => mountInventory(quantity, status, reload)
+  if (!mount()) return
   window.addEventListener("pageshow", event => {
     if (event.persisted) mount()
   })
 }
+
+if (typeof window !== "undefined") startInventory()
 ```
 
 ## 验证与排查
@@ -148,7 +196,9 @@ if (typeof window !== "undefined") {
 | 操作 | 页面预期和处理 |
 | --- | --- |
 | 在普通浏览器打开 | SDK 缺失时显示「此页面需要 App」，重读按钮禁用。安装声明包不会注入脚本。 |
+| 公开名被占用、方法缺失或变成访问器 | 提示 `JavascriptBridge` 冲突并禁用重读。检查主文档中先执行的脚本，避免读取同名 getter。 |
 | 在 App 中打开 | 首次读取显示 `7`。宿主发送 `{"quantity":8}` 后显示 `8`，迟到的旧读取不能覆盖它。未协商 `events` 时可手动重读。 |
+| 宿主向 `web.echo` 传入 `7`、`null` 或 `{"text":7}` | 处理器抛错，宿主收到 `handlerFailed`。传入 `{"text":"你好","extra":7}` 只返回 `{"text":"你好"}`。 |
 | 收到 `{"quantity":"7"}` | 状态栏提示数量无效，保留上次有效值。事件回执只确认同步分发，零监听也会成功。 |
 | 宿主卸载库存模块后重读 | 显示 `methodNotFound`。重新安装模块后点「重读库存」。若原生写入已经生效，只需重新读取。 |
 | 调用被中止或超时 | `cancelled` 或 `timedOut` 表示本次等待结束。对端可能仍在执行，业务处理器需主动响应中止。 |

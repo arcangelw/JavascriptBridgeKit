@@ -57,20 +57,21 @@ import WebKit
     }
 
     private func changed(_ state: BridgeState) {
+        var diagnostic: String?
         switch state {
         case .navigation:
             instance.navigationStarted()
         case .ready:
             instance.inventory?.notifyIfReady(on: bridge)
         case .failed(.forbiddenOrigin):
-            instance.recovery.showDenial(in: bridge.webView)
+            diagnostic = instance.recovery.showDenial(in: bridge.webView)
         case .invalidated, .failed(.processTerminated):
             instance.stop()
         case .activating, .failed:
             break
         }
         status = state.demoStatus
-        log(status)
+        log(diagnostic ?? status)
     }
 
     func log(_ text: String) {

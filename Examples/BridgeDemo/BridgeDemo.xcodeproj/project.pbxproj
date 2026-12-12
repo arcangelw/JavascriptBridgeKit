@@ -37,6 +37,7 @@
 		7DF52721A659BEBE2D3FB434 /* shop.html in Resources */ = {isa = PBXBuildFile; fileRef = B1D090DF7ED18E38D412114B /* shop.html */; };
 		80DC973DCE5297C9A8D8B086 /* denied.html in Resources */ = {isa = PBXBuildFile; fileRef = 72EA36AA6B6662B880022CF9 /* denied.html */; };
 		87C14742AFDE62F9C4A9354B /* DemoTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4310B62E3753822106A1BF6 /* DemoTimeline.swift */; };
+		8AE9E08DCF9A51411E387405 /* control-fields.json in Resources */ = {isa = PBXBuildFile; fileRef = 1511CA35FFA97F0BA55E217A /* control-fields.json */; };
 		8C52F572477D07F56FAFC10C /* DemoPageLoading.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D69114DB93798183044602 /* DemoPageLoading.swift */; };
 		8D4EEC2D5154B55BF077107C /* BrowserTests+Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39E2FF0AF4E7629A3A5B0E21 /* BrowserTests+Session.swift */; };
 		95CBD5C664B35E13C243F263 /* WireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2FF6521F8BF109EDF29BAC8 /* WireTests.swift */; };
@@ -71,6 +72,7 @@
 /* Begin PBXFileReference section */
 		0A85AFE8CDEB9CAB3139F229 /* DemoCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoCatalog.swift; sourceTree = "<group>"; };
 		1052CAA8D15BC4C58280F647 /* ShopPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopPage.swift; sourceTree = "<group>"; };
+		1511CA35FFA97F0BA55E217A /* control-fields.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "control-fields.json"; sourceTree = "<group>"; };
 		19631EB0ABEEE95BD6DCFF3A /* BrowserTests+Inventory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrowserTests+Inventory.swift"; sourceTree = "<group>"; };
 		1DD156738FFF9442337D023F /* InventoryModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryModule.swift; sourceTree = "<group>"; };
 		227381432A0ABE96CDCC311A /* DemoRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoRecovery.swift; sourceTree = "<group>"; };
@@ -149,6 +151,7 @@
 			children = (
 				DAFD712BBCB9154237E1AA32 /* ambiguous-envelopes.json */,
 				F27ECD4711E6293B3B2B5230 /* call-generation.json */,
+				1511CA35FFA97F0BA55E217A /* control-fields.json */,
 				5846C09F63D0C8E155658C89 /* v1.json */,
 			);
 			path = Fixtures;
@@ -365,6 +368,7 @@
 			files = (
 				0A5C2F4DDBDB01A74D5A8802 /* ambiguous-envelopes.json in Resources */,
 				D7FE701E2A93C9D0C11989FF /* call-generation.json in Resources */,
+				8AE9E08DCF9A51411E387405 /* control-fields.json in Resources */,
 				406666030CC249891811402C /* v1.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

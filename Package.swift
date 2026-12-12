@@ -11,7 +11,7 @@ let package = Package(
             name: "JavascriptBridgeKitTests", dependencies: ["JavascriptBridgeKit"],
             resources: [
                 .copy("Fixtures/v1.json"), .copy("Fixtures/ambiguous-envelopes.json"),
-                .copy("Fixtures/call-generation.json"),
+                .copy("Fixtures/call-generation.json"), .copy("Fixtures/control-fields.json"),
             ]),
     ],
     swiftLanguageModes: [.v6]

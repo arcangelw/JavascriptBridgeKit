@@ -85,21 +85,34 @@ button:disabled, input:disabled { border-style: dashed; color: var(--detail); op
 <main>
   <h1>未授权的离线页面</h1>
   <p>当前来源不在允许列表。页面可以浏览，原生方法不可用。</p>
-  <output id="reason" class="error">等待宿主状态</output>
+  <output id="reason" class="error">等待宿主检查主文档来源</output>
   <output id="calls"></output>
+  <output id="attempt"></output>
   <p>选择原生「重载」返回允许的页面。</p>
 </main>
 <script>
 "use strict"
 function showDenial() {
   if (!window.hostDenial) return
-  document.querySelector("#reason").textContent = window.hostDenial.code
-  document.querySelector("#calls").textContent = `原生业务进入 ${window.hostDenial.count}`
+  document.querySelector("#reason").textContent = `主文档来源被拒 · ${window.hostDenial.code}`
+  document.querySelector("#calls").textContent = `来源检查时原生业务进入 ${window.hostDenial.count} 次`
 }
-if (!window.JavascriptBridge) document.querySelector("#reason").textContent = "此页面需要 App"
+async function tryCall(sdk) {
+  const attempt = document.querySelector("#attempt")
+  try {
+    const count = await sdk.call("native.denied", null)
+    attempt.textContent = `意外收到业务回复 · 原生业务进入 ${count} 次`
+  } catch (error) {
+    attempt.textContent = error?.code === "notReady"
+      ? "业务调用未发送 · notReady"
+      : `业务调用失败 · ${error?.code || error?.message || "未知错误"}`
+  }
+}
+const sdk = Object.getOwnPropertyDescriptor(window, "JavascriptBridge")?.value
+if (sdk) void tryCall(sdk)
+else document.querySelector("#reason").textContent = "此页面需要 App"
 showDenial()
 addEventListener("host-denial", showDenial)
-window.JavascriptBridge?.call("native.denied", null).catch(() => {})
 </script>
 </body>
 </html>

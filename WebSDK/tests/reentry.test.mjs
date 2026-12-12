@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { getEventListeners } from "node:events"
 import test from "node:test"
 import ts from "typescript"
+import { validator } from "../contract-validator.mjs"
 import { host, ok, other, read, session, tick } from "./host.mjs"
 
 test("读取 options.signal 前固定会话，getter 内退役不能改投或改写原因", async () => {
@@ -507,27 +508,201 @@ test("单次业务到期保留会话并允许后续调用", async () => {
   assert.equal(await env.bridge.call("native.echo", 8), 8)
 })
 
-test("库存示例旧挂载在 pagehide 清理时保留已交接的同名处理器", async () => {
-  const source = read("../types/README.md").match(/```ts\n([\s\S]*?)```/)[1]
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
-  })
-  const env = host()
-  const page = Object.assign(new EventTarget(), { JavascriptBridge: env.bridge })
-  const elements = { "#quantity": {}, "#status": {}, "#reload": new EventTarget() }
-  const run = env.run(`(exports, window, document) => {${outputText}}`)
-  run({}, page, { querySelector: name => elements[name] })
+const inventorySource = read("../types/README.md").match(/```ts\n([\s\S]*?)```/)[1]
+const inventoryScript = ts.transpileModule(inventorySource, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+}).outputText
+
+function inventoryPage(env, page = env.run("window")) {
+  const quantity = { textContent: "待确认" }
+  const status = { textContent: "等待握手" }
+  const reload = new EventTarget()
+  const elements = { "#quantity": quantity, "#status": status, "#reload": reload }
+  const run = env.run(`(exports, window, document) => {${inventoryScript}}`)
+  const exports = {}
+  run(exports, page, { querySelector: name => elements[name] })
+  return { quantity, status, reload, mount: () => exports.mountInventory(quantity, status, reload) }
+}
+
+function inventoryReply(packet) {
+  if (packet.kind === "ready") return ok({ capabilities: ["events", "cancel"] })
+  return ok(packet.kind === "call" ? { quantity: 7 } : null)
+}
+
+test("库存示例按 Echo 契约校验 web.echo，成功只返回字符串 text", async () => {
+  const echo = JSON.parse(read("../../Contracts/v1/echo.json"))
+  const env = host(inventoryReply)
+  inventoryPage(env)
+  await env.activate()
+  for (const input of [echo.example.input, { text: "", extra: 7 }, 7, null, [], {}, { text: 7 }]) {
+    const valid = validator.validate(echo.inputSchema, input)
+    const reply = await env.receive(JSON.stringify(input), "call", echo.name.web)
+    assert.equal(reply.ok, valid, JSON.stringify(input))
+    if (valid) {
+      assert.ok(validator.validate(echo.outputSchema, reply.value))
+      assert.deepEqual(reply.value, { text: input.text })
+    } else {
+      assert.equal(reply.error.code, "handlerFailed")
+    }
+  }
+})
+
+test("库存示例在 SDK 缺失、占名或方法形状错误时停用交互且不求值访问器", async () => {
+  const getter = `get() { hits++; throw Error("不应读取") }`
+  const methods = `register() { hits++ }, ready() { hits++ }, call() { hits++ }, on() { hits++ }`
+  for (const setup of [
+    "delete window.webkit",
+    "window.JavascriptBridge = null",
+    "window.JavascriptBridge = {}",
+    `Object.defineProperty(window, "JavascriptBridge", { ${getter} })`,
+    `Object.defineProperty(Object.getPrototypeOf(window), "JavascriptBridge", { ${getter} })`,
+    `window.JavascriptBridge = Object.create({ ${methods} })`,
+    ...["register", "ready", "call", "on"].map(name =>
+      `window.JavascriptBridge = Object.defineProperty({ ${methods} }, "${name}", { ${getter} })`)
+  ]) {
+    const env = host(undefined, `var hits = 0; ${setup}`)
+    const { status, reload } = inventoryPage(env)
+    reload.dispatchEvent(new Event("click"))
+    await tick()
+    assert.equal(env.run("hits"), 0, setup)
+    assert.equal(reload.disabled, true, setup)
+    assert.match(status.textContent, setup === "delete window.webkit" ? /需要 App/ : /JavascriptBridge.*冲突/, setup)
+    assert.deepEqual(env.sent, [])
+  }
+})
+
+test("库存示例拒绝非函数的撤销句柄，不握手、读取或保留页面监听", async () => {
+  const calls = []
+  for (const handle of [{ remove() { calls.push("remove") } }, null, undefined, 7]) {
+    let notify
+    const page = new EventTarget()
+    page.JavascriptBridge = {
+      register() {},
+      on(name, listener) {
+        notify = listener
+        listener({ quantity: 6 })
+        return handle
+      },
+      ready() { calls.push("ready") },
+      call() { calls.push("call") }
+    }
+    const { quantity, status, reload } = inventoryPage(host(), page)
+    notify({ quantity: 8 })
+    reload.dispatchEvent(new Event("click"))
+    await tick()
+    assert.deepEqual(calls, [])
+    assert.match(status.textContent, /JavascriptBridge\.on.*不兼容.*撤销函数/)
+    assert.equal(quantity.textContent, "待确认")
+    assert.equal(reload.disabled, true)
+    assert.equal(getEventListeners(reload, "click").length, 0)
+    assert.equal(getEventListeners(page, "pagehide").length, 0)
+    assert.equal(getEventListeners(page, "pageshow").length, 0)
+  }
+})
+
+test("库存示例在撤销重入并抛错前完成清理，旧事件和读取不干扰新挂载", async () => {
+  const page = new EventTarget()
+  const { quantity, status, reload, mount } = inventoryPage(host(), page)
+  const listeners = () => [getEventListeners(reload, "click").length, getEventListeners(page, "pagehide").length]
+  let signal, release, notify, cleaned, nextDispose, attempts = 0
+  page.JavascriptBridge = {
+    register() {},
+    ready() { return { capabilities: ["events"] } },
+    call(name, input, options) {
+      signal = options.signal
+      return new Promise(resolve => { release = resolve })
+    },
+    on(name, listener) {
+      notify = listener
+      return () => {
+        if (++attempts === 1) {
+          cleaned = [signal.aborted, reload.disabled, ...listeners()]
+          dispose()
+          page.JavascriptBridge = {
+            ...page.JavascriptBridge,
+            on() { return () => {} },
+            call() { return { quantity: 9 } }
+          }
+          nextDispose = mount()
+          notify({ quantity: 8 })
+        }
+        throw new Error("撤销失败")
+      }
+    }
+  }
+  const dispose = mount()
+  await tick()
+  assert.equal(signal.aborted, false)
+  signal.addEventListener("abort", dispose, { once: true })
+  assert.doesNotThrow(dispose)
+  assert.deepEqual(cleaned, [true, true, 0, 0])
+  assert.equal(quantity.textContent, "待确认")
+  assert.equal(reload.disabled, false)
+  await tick()
+  dispose()
+  notify({ quantity: 10 })
+  release({ quantity: 7 })
+  await tick()
+  assert.equal(attempts, 1)
+  assert.equal(quantity.textContent, "9")
+  assert.equal(status.textContent, "已更新")
+  assert.equal(reload.disabled, false)
+  assert.deepEqual(listeners(), [1, 1])
+  nextDispose()
+  assert.deepEqual(listeners(), [0, 0])
+})
+
+test("库存示例在握手、读取和重读时复查接口，失效后不执行 getter 或写回旧值", async () => {
+  for (const stage of ["ready", "call", "reload"]) {
+    const env = host(inventoryReply)
+    const { register, ready, call, on } = env.bridge
+    const sdk = { register, ready, call, on }
+    const page = Object.assign(new EventTarget(), { JavascriptBridge: sdk })
+    let hits = 0, release
+    if (stage === "call") sdk.call = () => new Promise(resolve => { release = resolve })
+    const { quantity, status, reload } = inventoryPage(env, page)
+    const getter = { get() { hits++; throw Error("不应读取") } }
+    if (stage === "ready") Object.defineProperty(sdk, "call", getter)
+    await env.activate()
+    await tick()
+    if (stage === "call") {
+      Object.defineProperty(page, "JavascriptBridge", getter)
+      release({ quantity: 8 })
+    } else if (stage === "reload") {
+      Object.defineProperty(sdk, "ready", getter)
+      reload.dispatchEvent(new Event("click"))
+    }
+    await tick()
+    assert.equal(hits, 0, stage)
+    assert.equal(reload.disabled, true, stage)
+    assert.match(status.textContent, /JavascriptBridge.*冲突/)
+    assert.equal(quantity.textContent, stage === "reload" ? "7" : "待确认")
+    assert.deepEqual(env.sent.map(item => item.kind), stage === "reload" ? ["ready", "call"] : ["ready"])
+  }
+})
+
+test("库存示例在 pagehide 清理并在恢复时重新挂载，保留已交接的同名处理器", async () => {
+  const env = host(inventoryReply)
+  const { reload, quantity } = inventoryPage(env)
   await env.activate()
   await tick()
-  assert.equal((await env.receive("7")).value, 7)
+  const echo = () => env.receive('{"text":"你好"}')
+  assert.deepEqual((await echo()).value, { text: "你好" })
+  assert.equal(quantity.textContent, "7")
   env.bridge.unregister("web.echo")
-  env.bridge.register("web.echo", () => 8)
-  assert.equal((await env.receive("7")).value, 8)
+  env.run(`JavascriptBridge.register("web.echo", input => ({ text: "接手 " + input.text }))`)
+  assert.deepEqual((await echo()).value, { text: "接手 你好" })
   env.hide()
-  page.dispatchEvent(new Event("pagehide"))
-  assert.equal(elements["#reload"].disabled, true)
+  assert.equal(reload.disabled, true)
+  assert.equal(env.listenerCount("pagehide"), 1)
+  env.show()
   await env.activate(2, other)
-  assert.equal((await env.receive("7")).value, 8)
+  await tick()
+  assert.equal(reload.disabled, false)
+  assert.deepEqual(env.sent.filter(item => item.name === "inventory.read").map(item => item.session), [session, other])
+  await env.receive('{"quantity":8}', "event", "inventory.changed")
+  assert.equal(quantity.textContent, "8")
+  assert.deepEqual((await echo()).value, { text: "接手 你好" })
 })
 
 test("确认到期即使定时器尚未调度也禁止业务入站和出站", async () => {

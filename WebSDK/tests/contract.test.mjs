@@ -4,14 +4,16 @@ import { validateEnvelope } from "../contract-validator.mjs"
 import { host, ok, other, read, session, tick } from "./host.mjs"
 
 const generations = JSON.parse(read("../../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json"))
+const controls = JSON.parse(read("../../Tests/JavascriptBridgeKitTests/Fixtures/control-fields.json"))
 
-async function checkGeneration(env, request, { fields, valid }, value) {
+async function checkSample(env, request, { fields, valid, error = "invalidMessage" }, value) {
   const packet = { ...request, ...fields }
-  assert.equal(validateEnvelope(packet), valid)
+  assert.equal(validateEnvelope(packet), valid, JSON.stringify(packet))
   const reply = JSON.parse(await env.bridge._receive(JSON.stringify(packet)))
-  assert.equal(reply.ok, valid)
+  assert.ok(validateEnvelope(reply))
+  assert.equal(reply.ok, valid, JSON.stringify(packet))
   if (valid) assert.equal(reply.value, value)
-  else assert.equal(reply.error.code, "invalidMessage")
+  else assert.equal(reply.error.code, error, JSON.stringify(packet))
 }
 
 test("call 的可选 generation 与 Schema 及原生共享样本一致", async () => {
@@ -24,7 +26,7 @@ test("call 的可选 generation 与 Schema 及原生共享样本一致", async (
   assert.equal("generation" in request, false)
   for (const sample of generations) {
     const before = entered
-    await checkGeneration(env, request, sample, true)
+    await checkSample(env, request, sample, true)
     assert.equal(entered, before + Number(sample.valid))
   }
 })
@@ -39,30 +41,84 @@ test("event 在分发前校验可选 generation，非法请求不触发监听器
   env.bridge.on(request.name, value => received.push(value))
   for (const sample of generations) {
     const before = received.length
-    await checkGeneration(env, request, sample, null)
+    await checkSample(env, request, sample, null)
     assert.deepEqual(received.slice(before), sample.valid ? [true] : [])
   }
 })
 
-test("cancel 在中止前校验可选 generation，非法请求保留原调用及其回复", async () => {
+test("ready 和 confirm 的最小报文和附加字段符合 Swift 共用的 Schema 样本", async () => {
   const env = host()
   await env.activate()
-  const request = { v: 1, kind: "cancel", session, document: env.bridge._documentID, id: other }
+  await env.bridge.ready()
+  assert.deepEqual(env.sent.map(packet => packet.kind), ["ready", "confirm"])
+  for (const packet of env.sent) {
+    for (const { fields, valid } of controls) {
+      assert.equal(validateEnvelope({ ...packet, ...fields }), valid, JSON.stringify(fields))
+    }
+  }
+})
+
+function registerHold(env) {
   let signal, release
   env.bridge.register("web.hold", (value, context) => new Promise(resolve => {
     signal = context.signal
     release = () => resolve(value)
   }))
-  for (const sample of generations) {
-    const pending = env.receive("true", "call", "web.hold", request.id)
+  return id => {
+    const pending = env.receive("true", "call", "web.hold", id)
     assert.equal(signal.aborted, false)
-    await checkGeneration(env, request, sample, null)
+    return { pending, signal, release }
+  }
+}
+
+test("cancel 在中止前校验 id、name 和可选 generation，非法请求保留原调用及其回复", async () => {
+  const env = host()
+  await env.activate()
+  const hold = registerHold(env)
+  const request = { v: 1, kind: "cancel", session, document: env.bridge._documentID, id: other }
+  for (const sample of [...generations, ...controls]) {
+    const { pending, signal, release } = hold(sample.valid ? sample.fields.id ?? request.id : request.id)
+    await checkSample(env, request, sample, null)
     assert.equal(signal.aborted, sample.valid)
     release()
     const result = await pending
     if (sample.valid) assert.equal(result.error.code, "cancelled")
     else assert.deepEqual(result, { v: 1, ok: true, value: true })
     await tick()
+    assert.equal(env.bridge._sessionID, session)
+  }
+  await env.bridge.ready()
+})
+
+test("retire 在退役前校验附加字段，非法请求保留双向等待、挂起执行和会话", async () => {
+  for (const sample of controls) {
+    let reply
+    const env = host(packet => {
+      if (packet.kind === "ready") return ok({ capabilities: [] })
+      if (packet.kind === "call") return new Promise(resolve => { reply = () => resolve(ok(packet.payload)) })
+      return ok(null)
+    })
+    await env.activate()
+    const request = {
+      v: 1, kind: "retire", session, document: env.bridge._documentID, generation: 1, reason: "invalidated"
+    }
+    const hold = registerHold(env)
+    const { pending, signal, release } = hold(other)
+    const outgoing = env.bridge.call("native.hold", true).catch(error => error.code)
+    await checkSample(env, request, sample, null)
+    assert.equal(signal.aborted, sample.valid)
+    release()
+    reply()
+    if (sample.valid) {
+      assert.equal(await outgoing, "invalidated")
+      assert.equal((await pending).error.code, "invalidated")
+      await assert.rejects(env.bridge.ready(), { code: "invalidated" })
+    } else {
+      assert.equal(await outgoing, true)
+      assert.deepEqual(await pending, { v: 1, ok: true, value: true })
+      assert.equal(env.bridge._sessionID, session)
+      await env.bridge.ready()
+    }
   }
 })
 
@@ -276,8 +332,13 @@ test("非法信封和会话身份不进入处理器，缺失 payload 与显式 n
     [{ v: 2 }, "unsupportedVersion"], [{ v: "1" }, "invalidMessage"], [{ id: "wrong" }, "invalidMessage"],
     [{ document: other }, "navigationChanged"], [{ session: other }, "navigationChanged"],
     [{ kind: "cancel", generation: 0, session: other }, "navigationChanged"],
+    [{ kind: "cancel", name: "bridge.echo", document: other }, "navigationChanged"],
+    [{ kind: "cancel", name: "bridge.echo", generation: 0 }, "invalidMessage"],
+    [{ kind: "retire", generation: 2, reason: "invalidated", id: 3 }, "navigationChanged"],
     [{ kind: "event", generation: 0, document: other }, "navigationChanged"],
     [{ kind: "event", generation: 0, name: "bad" }, "invalidMessage"],
+    [{ kind: "event", name: "bad", payload: undefined }, "invalidMessage"],
+    [{ kind: "call", name: "bad", payload: undefined }, "invalidMessage"],
     [{ payload: undefined }, "invalidMessage"], [{ kind: "invoke" }, "invalidMessage"],
     [{ name: "bridge.echo" }, "invalidName"], [{ kind: "retire", generation: 1, reason: "" }, "invalidMessage"],
     [{ kind: "retire", generation: 1, reason: "错".repeat(33) }, "invalidMessage"]

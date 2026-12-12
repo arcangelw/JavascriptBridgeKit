@@ -22,20 +22,21 @@ extension BridgeRuntime {
         do { try validate(session.key) } catch let error as BridgeError where error.code == .timedOut {
             return Wire.failure(.timedOut, retired: true)
         }
+        // 只有首次 ready 可以选定文档。重复握手先核对已有绑定，再检查附加字段。
+        guard session.document == document || (kind == "ready" && session.document == nil) else {
+            throw BridgeError(.navigationChanged)
+        }
         if kind == "ready" {
-            guard case .number(let generation) = request["generation"],
-                case .array(let capabilities) = request["capabilities"], capabilities.allSatisfy({ $0.text != nil })
+            guard case .array(let capabilities) = request["capabilities"], capabilities.allSatisfy({ $0.text != nil })
             else { throw BridgeError(.invalidMessage) }
-            try session.checkGeneration(generation)
+            try checkHandshake(request, in: session)
             return try bind(
                 session.key, document: document, capabilities: Set(capabilities.compactMap(\.text)),
                 rememberFrame: rememberFrame)
         }
         // 网页应用握手回复后即可发起调用，此时激活的 WebKit completion 可能尚未到达。
-        guard session.document == document else { throw BridgeError(.navigationChanged) }
         if kind == "confirm" {
-            guard case .number(let generation) = request["generation"] else { throw BridgeError(.invalidMessage) }
-            try session.checkGeneration(generation)
+            try checkHandshake(request, in: session)
             return try Wire.success(.null)
         }
         guard let id = request["id"]?.text, Syntax.validID(id) else { throw BridgeError(.invalidMessage) }
@@ -45,6 +46,7 @@ extension BridgeRuntime {
             }
         }
         if kind == "cancel" {
+            try checkControlName(request["name"])
             guard session.capabilities.contains("cancel") else { throw BridgeError(.unsupportedFeature) }
             executions.cancel(id, in: session.key)
             return try Wire.success(.null)
@@ -57,5 +59,18 @@ extension BridgeRuntime {
             guard let self else { throw BridgeError(.invalidated) }
             try self.validate(session.key)
         }
+    }
+
+    private func checkHandshake(_ request: JSONValue, in session: DocumentSession) throws {
+        guard case .number(let generation) = request["generation"] else { throw BridgeError(.invalidMessage) }
+        try session.checkGeneration(generation)
+        if let id = request["id"], !Syntax.validID(id.text) { throw BridgeError(.invalidMessage) }
+        try checkControlName(request["name"])
+    }
+
+    private func checkControlName(_ field: JSONValue?) throws {
+        guard let field else { return }
+        guard let name = field.text else { throw BridgeError(.invalidMessage) }
+        guard Syntax.validName(name) else { throw BridgeError(.invalidName) }
     }
 }
