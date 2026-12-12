@@ -27,4 +27,4 @@ for (const name of ["index", "shop", "denied"]) {
   if (writing) writeFileSync(file, output)
   else assert.ok(input === output, `${file.pathname} 与共享资源不一致，请运行 node Scripts/demo-pages.mjs --write`)
 }
-console.log("三个离线页面的内联样式、CSP 和库存示例一致")
+console.log("三页内联样式和 CSP style-src 摘要、index 和 shop 两页的库存 HTML 与脚本片段均与共享资源一致")

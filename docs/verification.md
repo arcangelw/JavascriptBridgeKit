@@ -38,15 +38,19 @@ Scripts/verify.sh
 | 阶段 | 依赖及通过条件 |
 | --- | --- |
 | `style` | 使用 Xcode 26.6（17F113）的 swift-format 6.3.0 和 XcodeGen 2.49.0。检查 SwiftPM 清单、格式、场景清单、工程和共享 scheme 能否重现。 |
-| `web` | 使用 Node 22 和 npm。重建并比对静态模板，校验三份离线 HTML、样式与 CSP，运行共享报文及重入测试。在仓库外从 tarball 安装类型包，分别以 `bundler` 和 `NodeNext` 编译示例、核对反例诊断、导入擦除与库存数据校验。 |
+| `web` | 使用 Node 22 和 npm。[离线页检查](../Scripts/demo-pages.mjs)比对 `index.html`、`shop.html`、`denied.html` 的内联样式和 CSP `style-src` 摘要，另比对前两页的库存 HTML 与脚本片段。随后重建并比对静态模板，运行共享报文及重入测试。在仓库外从 tarball 安装类型包，分别以 `bundler` 和 `NodeNext` 编译示例、核对反例诊断、导入擦除与库存数据校验。 |
 | `consumer` | 在新目录和无 Node 的系统工具路径下核对 Debug / Release 配置，编译一次 Debug App。检查 App 内 `bridge.js` 与三个 HTML 各一份且逐字节匹配，核对 iPad 四个方向且未要求全屏。提取[接入指南](agent-integration.md)的 Swift 代码，用公开产品编译回显和宿主工厂。支持 `-default-isolation` 的编译器分别指定 `nonisolated`、`MainActor`，其余使用编译器默认值。 |
 | `ios` | 在真实 WKWebView 中运行宿主测试、同一工程中的包测试及 UI 交互。用 Python 3 和 OpenSSL 在本机启动临时 HTTPS 服务。 |
 | `package` | 以独立 SwiftPM scheme 重新构建并执行包测试。这里的用例也纳入 `ios`，两个总数有重叠。 |
 | `docs` | DocC 将警告视为错误。从显式公开符号逐项核对中文摘要、参数、返回值和异常，检查代理基类和六个回调可以覆写。 |
 
-用 `xcrun simctl list devices available` 查询设备。若要指定环境，可在命令前加 `SIMULATOR_UDID="$DEVICE_UDID" REQUIRE_RUNTIME=26.5`。`Scripts/verify-ios.sh` 和 `Scripts/verify-consumer.sh` 可单独运行。`Scripts/verify-web.sh` 只校验 WebSDK，完整的 `Scripts/verify.sh web` 还会检查三个离线页面。HTTPS 用例需要脚本创建的端口和测试信任锚，单独在 Xcode 点这个测试不会自动启动服务。
+`web` 阶段还在 Node VM 中检查首页缺少 SDK 时的提示。片段比对和 VM 测试都不验证整份 HTML 或完整 CSP，也不执行浏览器的 `script-src` 策略。改动脚本加载策略后，应在 WKWebView 中打开受影响的页面验证交互。
 
-每次运行都会在终端打印独立的本地目录 `.artifacts/verify.*/`。`environment.log` 记录环境、命令和退出码，`logs/` 保存分阶段输出。`ios` 和 `package` 分别生成 `BridgeDemo.xcresult` 和 `JavascriptBridgeKit.xcresult`。`web` 将消费工程的必要文件放在 `types-*/clean/`，不保留该工程的 `node_modules`。这些产物由本机维护者保管，未纳入 Git。
+用 `xcrun simctl list devices available` 查询设备。若要指定环境，可在命令前加 `SIMULATOR_UDID="$DEVICE_UDID" REQUIRE_RUNTIME=26.5`。HTTPS 用例需要脚本创建的端口和测试信任锚，单独在 Xcode 点这个测试不会自动启动服务。
+
+`Scripts/verify.sh` 和转发到它的 `Scripts/verify-ios.sh`、`Scripts/verify-consumer.sh` 会打印本次的 `.artifacts/verify.*/` 目录。`environment.log` 记录环境、命令和退出码，`logs/` 保存分阶段输出。`ios` 和 `package` 分别生成 `BridgeDemo.xcresult` 和 `JavascriptBridgeKit.xcresult`。`web` 将类型包消费证据保存在该目录的 `types-*/clean/`，不保留消费工程的 `node_modules`。这些产物由本机维护者保管，未纳入 Git。
+
+单独运行 `Scripts/verify-web.sh` 会直接执行 WebSDK 的模板、测试和类型包检查，跳过离线页片段比对，不创建统一入口的产物目录或 `environment.log`。[类型包消费脚本](../WebSDK/tests/package-consumer.mjs)在终端打印证据路径，默认放在仓库外的系统临时目录下的 `types-*/clean/`。自定义证据位置时，`BRIDGE_WEB_ARTIFACTS` 必须指向已有目录。脚本会先切换到 `WebSDK/`，相对路径以该目录为基准。建议在仓库根目录先执行 `mkdir -p .artifacts`，再用绝对路径运行 `BRIDGE_WEB_ARTIFACTS="$PWD/.artifacts" Scripts/verify-web.sh`。证据将写入仓库根目录下的 `.artifacts/types-*/clean/`。
 
 HTTPS 服务仅向测试进程传递临时文件路径。脚本退出时移除临时文件、停止本次启动的服务，并关闭本次启动的模拟器。服务启动失败见 `logs/fixture.log`。
 
