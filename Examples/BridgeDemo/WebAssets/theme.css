@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+  font: -apple-system-body;
+  font-family: -apple-system, system-ui, sans-serif;
+  line-height: 1.45;
+  --canvas: #e1f0eb;
+  --text: #15312f;
+  --detail: #365d55;
+  --action: #075d50;
+  --surface: #f8fffc;
+  --on-action: #f6fffc;
+  --alert: #922e1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #1c3737;
+    --text: #e9f6f1;
+    --detail: #b5d3ca;
+    --action: #95e4ce;
+    --surface: #102b2a;
+    --on-action: #0d322c;
+    --alert: #ffb5a5;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --canvas: #f3fff9;
+    --text: #061e1b;
+    --detail: #152f28;
+    --action: #00483c;
+    --alert: #791400;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0c2321;
+    --text: #f4fffa;
+    --detail: #defff2;
+    --action: #acffe7;
+    --alert: #ffccbd;
+  }
+}
+* { box-sizing: border-box; min-width: 0; overflow-wrap: anywhere }
+[hidden] { display: none !important }
+html, body { background: var(--canvas); color: var(--text); margin: 0 }
+body { padding: 14px 16px 20px }
+h1, p { margin: 0 }
+h1 { font-size: 1.1rem; margin-bottom: .45rem }
+label, output, p { display: block; color: var(--detail); margin-block: .4rem }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .55rem }
+button, input, a {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: .42rem .8rem;
+  font: inherit;
+  border-radius: .85rem;
+  border: 1px solid currentColor;
+  background: var(--surface);
+  color: var(--action);
+}
+label { font-size: .92rem }
+input { flex: 1 1 8rem; color: var(--text) }
+button { cursor: pointer; -webkit-appearance: none }
+a { display: inline-flex; align-items: center; text-decoration: underline }
+button.primary:enabled { color: var(--on-action); background: var(--action); border-color: var(--action) }
+button:disabled, input:disabled { border-style: dashed; color: var(--detail); opacity: 1 }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 2px }
+#quantity { color: var(--text); font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums }
+#echoValue { white-space: pre-wrap; color: var(--text); font-weight: 600 }
+#residence, #scripts { font-size: .88rem }
+.error { color: var(--alert); font-weight: 600 }

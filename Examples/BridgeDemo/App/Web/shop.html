@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'sha256-Bl1XbKKfrUbu0Y0eN0sNp3H+DRpXjCDq0ML+woSKss0='">
+<title>业务浏览器</title>
+<style>
+:root {
+  color-scheme: light dark;
+  font: -apple-system-body;
+  font-family: -apple-system, system-ui, sans-serif;
+  line-height: 1.45;
+  --canvas: #e1f0eb;
+  --text: #15312f;
+  --detail: #365d55;
+  --action: #075d50;
+  --surface: #f8fffc;
+  --on-action: #f6fffc;
+  --alert: #922e1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #1c3737;
+    --text: #e9f6f1;
+    --detail: #b5d3ca;
+    --action: #95e4ce;
+    --surface: #102b2a;
+    --on-action: #0d322c;
+    --alert: #ffb5a5;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --canvas: #f3fff9;
+    --text: #061e1b;
+    --detail: #152f28;
+    --action: #00483c;
+    --alert: #791400;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0c2321;
+    --text: #f4fffa;
+    --detail: #defff2;
+    --action: #acffe7;
+    --alert: #ffccbd;
+  }
+}
+* { box-sizing: border-box; min-width: 0; overflow-wrap: anywhere }
+[hidden] { display: none !important }
+html, body { background: var(--canvas); color: var(--text); margin: 0 }
+body { padding: 14px 16px 20px }
+h1, p { margin: 0 }
+h1 { font-size: 1.1rem; margin-bottom: .45rem }
+label, output, p { display: block; color: var(--detail); margin-block: .4rem }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .55rem }
+button, input, a {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: .42rem .8rem;
+  font: inherit;
+  border-radius: .85rem;
+  border: 1px solid currentColor;
+  background: var(--surface);
+  color: var(--action);
+}
+label { font-size: .92rem }
+input { flex: 1 1 8rem; color: var(--text) }
+button { cursor: pointer; -webkit-appearance: none }
+a { display: inline-flex; align-items: center; text-decoration: underline }
+button.primary:enabled { color: var(--on-action); background: var(--action); border-color: var(--action) }
+button:disabled, input:disabled { border-style: dashed; color: var(--detail); opacity: 1 }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 2px }
+#quantity { color: var(--text); font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums }
+#echoValue { white-space: pre-wrap; color: var(--text); font-weight: 600 }
+#residence, #scripts { font-size: .88rem }
+.error { color: var(--alert); font-weight: 600 }
+</style>
+</head>
+<body>
+<main>
+  <h1>商店网页</h1>
+  <output id="scripts"></output>
+  <div class="actions">
+    <a id="policy" href="shop-action://buy/0">业务链接</a>
+    <button id="dialog">网页对话框</button>
+    <button id="status">检查宿主</button>
+  </div>
+  <output id="result"></output>
+<section id="inventory" aria-label="商品库存">
+  <output id="quantity">A1 库存待确认</output>
+  <div class="actions">
+    <button id="read" class="primary" disabled>读取库存</button>
+    <button id="bad" disabled>错误库存样本</button>
+  </div>
+  <output id="stock-status">握手完成后读取库存</output>
+</section>
+  <noscript>此示例需要开启 JavaScript。</noscript>
+</main>
+<script id="inventory-logic">
+/** 当前商品的读请求与事件共用一个写入入口。页面离开时立即作废悬挂的读取。 */
+function connectInventory(bridge, hasHost = false) {
+  const quantity = document.querySelector("#quantity")
+  const status = document.querySelector("#stock-status")
+  const read = document.querySelector("#read")
+  const sample = document.querySelector("#bad")
+  let revision = 0
+  let residence = 0
+  let active = true
+
+  function report(text, failed = false) {
+    status.textContent = text
+    status.classList.toggle("error", failed)
+  }
+
+  function apply(value, source) {
+    if (!value || typeof value !== "object" || Array.isArray(value)
+        || !Number.isSafeInteger(value.quantity) || value.quantity < 0) {
+      report("库存响应字段无效，已保留最近一次有效值。", true)
+      return
+    }
+    revision += 1
+    quantity.dataset.value = String(value.quantity)
+    quantity.textContent = `A1 库存 ${value.quantity}`
+    report(source)
+  }
+
+  async function request(method) {
+    const ticket = ++revision
+    try {
+      const snapshot = await bridge.call(method, { sku: "A1" })
+      if (active && ticket === revision) apply(snapshot, `Web → Swift · ${method}`)
+    } catch (error) {
+      if (active && ticket === revision) report(error.code || "读取失败", true)
+    }
+  }
+
+  async function resume() {
+    active = true
+    const documentVisit = ++residence
+    const ticket = ++revision
+    try {
+      await bridge.ready()
+      if (!active || documentVisit !== residence) return
+      read.disabled = sample.disabled = false
+      if (ticket === revision) await request("inventory.read")
+    } catch (error) {
+      if (active && ticket === revision) report(error.code || "库存服务不可用", true)
+    }
+  }
+
+  if (!bridge) {
+    quantity.textContent = "A1 库存不可用"
+    report(hasHost ? "宿主可用，库存桥接未连接。" : "此页面需要 App，无法读取库存。")
+    return
+  }
+  read.onclick = () => request("inventory.read")
+  sample.onclick = () => request("inventory.sample")
+  bridge.on("inventory.changed", value => {
+    if (active) apply(value, "Swift → Web · inventory.changed")
+  })
+  bridge.on("inventory.availability", available => {
+    if (!active) return
+    revision += 1
+    report(available ? "已安装，请重新读取。" : "已卸载，再次读取可查看错误。")
+  })
+  addEventListener("pagehide", () => {
+    active = false
+    revision += 1
+    read.disabled = sample.disabled = true
+  })
+  addEventListener("pageshow", event => { if (event.persisted) resume() })
+  resume()
+}
+</script>
+<script>
+"use strict"
+const channel = window.webkit?.messageHandlers?.shopStatus
+const visit = location.pathname.split("/").pop()
+const result = document.querySelector("#result")
+const link = document.querySelector("#policy")
+let serial = 0
+let key = ""
+async function check() {
+  const current = key
+  try {
+    const state = await channel.postMessage(current)
+    if (key !== current) return
+    result.textContent = current
+      ? `${current} · 策略 ${state.policy} · 对话框 ${state.dialog}`
+      : "解绑后仍可使用宿主功能。"
+    const scripts = (window.shopScripts ?? []).join(" → ")
+    document.querySelector("#scripts").textContent = `${scripts} · SDK ${typeof window.JavascriptBridge}`
+  } catch {
+    result.textContent = "宿主通道不可用"
+  }
+}
+if (channel) {
+  link.onclick = () => {
+    key = `${visit}-link-${++serial}`
+    link.href = `shop-action://buy/${encodeURIComponent(key)}`
+  }
+  document.querySelector("#dialog").onclick = () => {
+    key = `${visit}-弹窗-${++serial}`
+    alert(key)
+    check()
+  }
+  document.querySelector("#status").onclick = check
+  check()
+} else {
+  link.removeAttribute("href")
+  for (const control of document.querySelectorAll("button")) control.disabled = true
+  result.textContent = "此页面需要 App"
+}
+connectInventory(window.JavascriptBridge, Boolean(channel))
+</script>
+</body>
+</html>
