@@ -68,7 +68,7 @@ SwiftPM 对外提供一个运行时模块。两个公开入口都经由 [WebBrid
 
 ## 业务模块和数据
 
-`WebBridge.install` 先在 `BridgeMethodBatch` 中暂存方法。构造闭包返回后，运行时重新检查实例与活动表，整批以同一身份提交。`BridgeRegistration.uninstall()` 只撤销仍属于本批的方法。已开始的调用继续使用原闭包。普通换页保留注册，实例关闭清空方法表。
+`WebBridge.install` 先在 `BridgeMethodBatch` 中暂存方法。构造闭包返回后，运行时重新检查实例与活动表，整批以同一身份提交。`WebBridge.unregister(_:)` 按名称移除当前方法。`BridgeRegistration.uninstall()` 只撤销仍属于本批的方法，其他模块重用同名后也能安全卸载原批次。已开始的调用继续使用原闭包。普通换页保留注册，实例关闭清空方法表。
 
 两端先检查原始 JSON，再交给业务类型。Swift 在 `NSString` 转为 `String` 前检查 UTF-16 配对。网页和 Swift 都按实际传输的报文计算字节预算。内部为 DTO 解码生成的 `Data` 可以更大。数值精度、重复键和错误分类见[报文限制](../../Contracts/v1/README.md#数据与预算)。
 

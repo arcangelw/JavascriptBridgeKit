@@ -13,7 +13,7 @@ SwiftPM 清单使用 tools 6.0 和 `swiftLanguageModes: [.v6]`。库、Demo、�
 - 每个显式公开符号及枚举分支就地写中文 DocC，说明调用方能观察到的行为。按声明补全参数、结果、异常，涉及 WebKit 或任务时说明隔离、所有权、重入与取消。DocC 严格构建检查符号链接和当前源码的文档覆盖。
 - `WebBridge` 的可变状态归 MainActor。状态观察者在 MainActor 同步执行，支持 `@Sendable`、同步重入和弱捕获。赋值后可读取 `state` 取得当前值。宿主结束页面时同步调用 `invalidate()`。
 - `Engine` 负责会话决策，`Runtime` 持有任务和执行命令，`WebKit` 负责核实实际视图、导航与 frame。审查 `Task.cancel()`、`Codable`、观察者和跨端投递时，逐个核对同步重入之后的身份与状态。旧记录的回收不得依赖新会话仍有效。
-- 多方法注册以整批为单位校验名称与冲突。仅登记成功的 `BridgeRegistration` 有权移除对应记录。补充端到端测试时同时验证卸载、重用名称、未结束的旧执行和页面释放。
+- 多方法注册以整批为单位校验名称与冲突。`WebBridge.unregister(_:)` 按名称移除当前处理器，即使该名称已由其他模块重用。模块清理时用 `BridgeRegistration.uninstall()`，它只移除仍属于本批的方法，可重复调用。补充端到端测试时同时验证卸载、重用名称、未结束的旧执行和页面释放。
 - 按会话、文档与执行记录身份处理异步完成。逻辑等待可立即结束，物理槽持续到传输完成或通道退役，执行 ID 持续到原 handler 退出。用具名方法、`Codable & Sendable` DTO 和已协商事件扩展业务。协议 v1 的容量、授权顺序和错误优先级见[架构](architecture.md)及[通信契约](../../Contracts/v1/README.md)。
 
 ## 验证与发布
