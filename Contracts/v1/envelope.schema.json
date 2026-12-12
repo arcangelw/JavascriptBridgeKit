@@ -33,7 +33,7 @@
       "required":["kind","session","document"],
       "properties": {
         "session":{"$ref":"#/$defs/uuid"},"document":{"$ref":"#/$defs/uuid"},"id":{"$ref":"#/$defs/uuid"},
-        "generation":{"description":"call 可省略，提供时须为正安全整数","type":"integer","minimum":1,"maximum":9007199254740991},
+        "generation":{"description":"call、event 和 cancel 可省略，提供时须为正安全整数。ready、confirm 和 retire 必填且须匹配当前代际。","type":"integer","minimum":1,"maximum":9007199254740991},
         "name":{"type":"string","maxLength":96,"pattern":"^(?!bridge\\.)[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)+$"},
         "payload":{"$ref":"#/$defs/value"}
       },

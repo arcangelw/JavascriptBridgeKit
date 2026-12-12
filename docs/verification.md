@@ -59,7 +59,8 @@ HTTPS 服务仅向测试进程传递临时文件路径。脚本退出时移除�
 | 注册和执行 | [批量注册](../Tests/JavascriptBridgeKitTests/BridgeRegistrationTests.swift)、[执行记录](../Tests/JavascriptBridgeKitTests/CallsTests.swift) 和 [传输](../Tests/JavascriptBridgeKitTests/PageTransportTests.swift) 分别核对冲突回滚、旧句柄、未退出任务和未完成投递。 |
 | 业务一致性 | [库存测试](../Examples/BridgeDemo/Tests/BrowserTests+Inventory.swift) 让 7 件的读取晚于 8 件的事件。误传、卸载及无监听者不得撤销有效值或导致重复入库。 |
 | 页面驻留和关闭 | [会话测试](../Examples/BridgeDemo/Tests/BrowserTests+Session.swift) 检查场景实际建窗、缓存恢复、握手超时、重复挂起和关闭后的释放。分别在宿主预装脚本和网页脚本中定义全局 `event`，核对四个监听器都进入原生、隐藏调用独立结束。[Web 测试](../WebSDK/tests/bridge.test.mjs)控制激活与恢复的先后顺序，核对单次握手和临时监听器清理。 |
-| 共享信号与报文 | [浏览器调用](../Examples/BridgeDemo/Tests/BrowserTests+Calls.swift)和[重入测试](../WebSDK/tests/reentry.test.mjs)对照正常中止、事件受阻、单独派发同名事件和结算时换页。同源子窗口共享信号受阻后按正反顺序注入传输失败，另测先断联、混合请求和控制槽占用。[普通调用样本](../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json)同时核对 Schema、Swift 和 Web，非法输入不进入业务。 |
+| 共享信号与报文 | [浏览器调用](../Examples/BridgeDemo/Tests/BrowserTests+Calls.swift)和[重入测试](../WebSDK/tests/reentry.test.mjs)对照正常中止、事件受阻、单独派发同名事件和结算时换页。同源子窗口共享信号受阻后按正反顺序注入传输失败，另测先断联、混合请求和控制槽占用。 |
+| 可选代际 | [共享样本](../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json)覆盖 Schema、[Swift](../Tests/JavascriptBridgeKitTests/SessionTests.swift) 和 [Web](../WebSDK/tests/contract.test.mjs) 的 `call`、`cancel`，以及 Schema 和 Web 的 `event`。非法代际不触发方法或事件，挂起的调用仍能正常返回。 |
 | 演示与外观 | [UI 测试](../Examples/BridgeDemo/UITests/DemoUITests.swift) 操作两套界面、真实网页、业务弹窗和双实例。[颜色测试](../Examples/BridgeDemo/Tests/BrowserTests+Appearance.swift) 在主执行器和独立任务中解析四组颜色，核对按钮与状态文字的对比度。 |
 
 [测试清单](../Scripts/xctest-baseline.txt) 固定 53 个行为标识，其中 10 个属于独立包。[符号清单](../Scripts/public-symbols.txt) 固定 76 个公开标识。运行时另从当前源码发现新增用例及跨文件扩展，并逐项核对真实结果树。以下命令可单独检查结果，`RESULT` 指向本次的 `BridgeDemo.xcresult` 或 `JavascriptBridgeKit.xcresult`。

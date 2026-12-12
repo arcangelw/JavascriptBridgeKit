@@ -3,8 +3,18 @@ import test from "node:test"
 import { validateEnvelope } from "../contract-validator.mjs"
 import { host, ok, other, read, session, tick } from "./host.mjs"
 
-test("普通 call 的可选 generation 与 Schema 及原生共享样本一致", async () => {
-  const samples = JSON.parse(read("../../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json"))
+const generations = JSON.parse(read("../../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json"))
+
+async function checkGeneration(env, request, { fields, valid }, value) {
+  const packet = { ...request, ...fields }
+  assert.equal(validateEnvelope(packet), valid)
+  const reply = JSON.parse(await env.bridge._receive(JSON.stringify(packet)))
+  assert.equal(reply.ok, valid)
+  if (valid) assert.equal(reply.value, value)
+  else assert.equal(reply.error.code, "invalidMessage")
+}
+
+test("call 的可选 generation 与 Schema 及原生共享样本一致", async () => {
   const env = host()
   await env.activate()
   let entered = 0
@@ -12,15 +22,47 @@ test("普通 call 的可选 generation 与 Schema 及原生共享样本一致", 
   assert.equal(await env.bridge.call("native.hold", true), true)
   const request = env.sent.at(-1)
   assert.equal("generation" in request, false)
-  for (const { fields, valid } of samples) {
-    const packet = { ...request, ...fields }
-    assert.equal(validateEnvelope(packet), valid)
+  for (const sample of generations) {
     const before = entered
-    const reply = JSON.parse(await env.bridge._receive(JSON.stringify(packet)))
-    assert.equal(reply.ok, valid)
-    if (valid) assert.equal(reply.value, true)
-    else assert.equal(reply.error.code, "invalidMessage")
-    assert.equal(entered, before + Number(valid))
+    await checkGeneration(env, request, sample, true)
+    assert.equal(entered, before + Number(sample.valid))
+  }
+})
+
+test("event 在分发前校验可选 generation，非法请求不触发监听器", async () => {
+  const env = host()
+  await env.activate()
+  const request = {
+    v: 1, kind: "event", session, document: env.bridge._documentID, id: other, name: "app.notice", payload: true
+  }
+  const received = []
+  env.bridge.on(request.name, value => received.push(value))
+  for (const sample of generations) {
+    const before = received.length
+    await checkGeneration(env, request, sample, null)
+    assert.deepEqual(received.slice(before), sample.valid ? [true] : [])
+  }
+})
+
+test("cancel 在中止前校验可选 generation，非法请求保留原调用及其回复", async () => {
+  const env = host()
+  await env.activate()
+  const request = { v: 1, kind: "cancel", session, document: env.bridge._documentID, id: other }
+  let signal, release
+  env.bridge.register("web.hold", (value, context) => new Promise(resolve => {
+    signal = context.signal
+    release = () => resolve(value)
+  }))
+  for (const sample of generations) {
+    const pending = env.receive("true", "call", "web.hold", request.id)
+    assert.equal(signal.aborted, false)
+    await checkGeneration(env, request, sample, null)
+    assert.equal(signal.aborted, sample.valid)
+    release()
+    const result = await pending
+    if (sample.valid) assert.equal(result.error.code, "cancelled")
+    else assert.deepEqual(result, { v: 1, ok: true, value: true })
+    await tick()
   }
 })
 
@@ -225,9 +267,17 @@ test("非法信封和会话身份不进入处理器，缺失 payload 与显式 n
   let calls = 0
   env.bridge.register("web.echo", value => { calls++; return value })
   const packet = { v: 1, kind: "call", session, document: env.bridge._documentID, id: other, name: "web.echo", payload: null }
+  for (const kind of ["call", "event", "cancel"]) {
+    const overflow = { ...packet, kind, generation: Number.MAX_SAFE_INTEGER + 1 }
+    assert.equal(validateEnvelope(overflow), false)
+    assert.equal(JSON.parse(await env.bridge._receive(JSON.stringify(overflow))).error.code, "invalidPayload")
+  }
   for (const [change, code] of [
     [{ v: 2 }, "unsupportedVersion"], [{ v: "1" }, "invalidMessage"], [{ id: "wrong" }, "invalidMessage"],
     [{ document: other }, "navigationChanged"], [{ session: other }, "navigationChanged"],
+    [{ kind: "cancel", generation: 0, session: other }, "navigationChanged"],
+    [{ kind: "event", generation: 0, document: other }, "navigationChanged"],
+    [{ kind: "event", generation: 0, name: "bad" }, "invalidMessage"],
     [{ payload: undefined }, "invalidMessage"], [{ kind: "invoke" }, "invalidMessage"],
     [{ name: "bridge.echo" }, "invalidName"], [{ kind: "retire", generation: 1, reason: "" }, "invalidMessage"],
     [{ kind: "retire", generation: 1, reason: "错".repeat(33) }, "invalidMessage"]
@@ -288,6 +338,8 @@ test("能力协商忽略未知项，未协商的取消仅停止本端等待", as
   controller.abort()
   await assert.rejects(wait, { code: "cancelled" })
   assert.equal((await env.receive("null", "cancel")).error.code, "unsupportedFeature")
+  const cancel = { v: 1, kind: "cancel", session, document: env.bridge._documentID, id: other, generation: 2 }
+  assert.equal(JSON.parse(await env.bridge._receive(JSON.stringify(cancel))).error.code, "unsupportedFeature")
   assert.deepEqual(env.sent.map(item => item.kind), ["ready", "call"])
 })
 

@@ -19,6 +19,7 @@ async function receive(wire) {
     }
     if (!validID(id)) fail("invalidMessage")
     if (!context.ready) fail("notReady")
+    if ("generation" in packet && !validGeneration(packet.generation)) fail("invalidMessage")
     if (kind === "cancel") {
       if (!context.ready.capabilities.includes("cancel")) fail("unsupportedFeature")
       context.executions.get(id)?.stop("cancelled")
@@ -27,7 +28,6 @@ async function receive(wire) {
     if ((kind !== "call" && kind !== "event") || !("payload" in packet) || typeof name !== "string") {
       fail("invalidMessage")
     }
-    if (kind === "call" && "generation" in packet && !validGeneration(packet.generation)) fail("invalidMessage")
     checkName(name)
     requireCurrent(context)
     if (context.executions.has(id)) fail("duplicateRequest")

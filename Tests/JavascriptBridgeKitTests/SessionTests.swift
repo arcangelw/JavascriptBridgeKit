@@ -89,6 +89,33 @@ import XCTest
         return messages
     }
 
+    private func wait(_ condition: () -> Bool) async throws {
+        let limit = DispatchTime.now().uptimeNanoseconds + 3_000_000_000
+        while !condition() {
+            guard DispatchTime.now().uptimeNanoseconds < limit else { throw BridgeError(.timedOut) }
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+    }
+
+    private func checkGeneration(
+        _ sample: JSONValue, request: [String: JSONValue], on core: BridgeRuntime, origin: BridgeOrigin,
+        expected: JSONValue
+    ) async throws -> Bool {
+        guard case .object(let fields) = sample["fields"], case .bool(let valid) = sample["valid"] else {
+            throw BridgeError(.invalidMessage)
+        }
+        let packet = request.merging(fields) { _, value in value }
+        do {
+            let result = try await core.receive(.object(packet), origin: origin) { _ in }
+            XCTAssertTrue(valid)
+            XCTAssertEqual(try Wire.result(result), expected)
+        } catch let error as BridgeError {
+            XCTAssertFalse(valid)
+            XCTAssertEqual(error.code, .invalidMessage)
+        }
+        return valid
+    }
+
     func testCallGenerationMatchesSchemaBeforeDispatch() async throws {
         let transport = Transport()
         let origin = try XCTUnwrap(transport.origin)
@@ -101,20 +128,46 @@ import XCTest
             return value
         }
         for sample in try samples("call-generation") {
-            guard case .object(let fields) = sample["fields"], case .bool(let valid) = sample["valid"] else {
-                return XCTFail("缺少请求字段或预期结果")
-            }
             let before = entered
-            let packet = request.merging(fields) { _, value in value }
-            do {
-                let result = try await core.receive(.object(packet), origin: origin) { _ in }
-                XCTAssertTrue(valid)
-                XCTAssertEqual(try Wire.result(result), .bool(true))
-            } catch let error as BridgeError {
-                XCTAssertFalse(valid)
-                XCTAssertEqual(error.code, .invalidMessage)
-            }
+            let valid = try await checkGeneration(
+                sample, request: request, on: core, origin: origin, expected: .bool(true))
             XCTAssertEqual(entered, before + (valid ? 1 : 0))
+        }
+    }
+
+    func testCancelGenerationMatchesSchemaBeforeStoppingWork() async throws {
+        let transport = Transport()
+        let origin = try XCTUnwrap(transport.origin)
+        let core = BridgeRuntime(transport: transport, origins: [origin], duration: 10_000_000_000)
+        defer { core.invalidate() }
+        let call = try await startPage(core, on: transport)
+        let cancel: [String: JSONValue] = [
+            "v": .number(1), "kind": .string("cancel"), "id": try XCTUnwrap(call["id"]),
+            "session": try XCTUnwrap(call["session"]), "document": try XCTUnwrap(call["document"]),
+        ]
+        var release: CheckedContinuation<Void, Never>?
+        var cancelled: Bool?
+        defer { release?.resume() }
+        try core.methods.register("native.hold", input: Bool.self, output: Bool.self) { value in
+            await withCheckedContinuation { release = $0 }
+            cancelled = Task.isCancelled
+            return value
+        }
+        for sample in try samples("call-generation") {
+            cancelled = nil
+            let pending = Task { try await core.receive(call, origin: origin) { _ in } }
+            try await wait { release != nil }
+            let valid = try await checkGeneration(sample, request: cancel, on: core, origin: origin, expected: .null)
+            release?.resume()
+            release = nil
+            let reply = try await pending.value
+            try await wait { cancelled != nil }
+            XCTAssertEqual(cancelled, valid)
+            if valid {
+                XCTAssertEqual(reply, Wire.failure(.cancelled))
+            } else {
+                XCTAssertEqual(try Wire.result(reply), .bool(true))
+            }
         }
     }
 
@@ -175,11 +228,7 @@ import XCTest
             settlements += 1
             return reply
         }
-        let limit = DispatchTime.now().uptimeNanoseconds + 3_000_000_000
-        while !entered && DispatchTime.now().uptimeNanoseconds < limit {
-            try await Task.sleep(nanoseconds: 1_000_000)
-        }
-        XCTAssertTrue(entered)
+        try await wait { entered }
         core.apply(.started(.sequence(2)))
         XCTAssertEqual(core.state, .invalidated)
         XCTAssertEqual(states, [.invalidated])

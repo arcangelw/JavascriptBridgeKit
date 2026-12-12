@@ -39,6 +39,11 @@ extension BridgeRuntime {
             return try Wire.success(.null)
         }
         guard let id = request["id"]?.text, Syntax.validID(id) else { throw BridgeError(.invalidMessage) }
+        if let field = request["generation"] {
+            guard case .number(let value) = field, Syntax.validGeneration(value) else {
+                throw BridgeError(.invalidMessage)
+            }
+        }
         if kind == "cancel" {
             guard session.capabilities.contains("cancel") else { throw BridgeError(.unsupportedFeature) }
             executions.cancel(id, in: session.key)
@@ -46,11 +51,6 @@ extension BridgeRuntime {
         }
         guard kind == "call", let name = request["name"]?.text, let payload = request["payload"] else {
             throw BridgeError(.invalidMessage)
-        }
-        if let field = request["generation"] {
-            guard case .number(let value) = field, Syntax.validGeneration(value) else {
-                throw BridgeError(.invalidMessage)
-            }
         }
         return try await executions.run(name, payload: payload, id: id, in: session.key, methods: methods) {
             [weak self] in

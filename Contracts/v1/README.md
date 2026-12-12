@@ -45,7 +45,9 @@
 
 `id`、`session`、`document` 使用小写 UUID v4。活跃请求的 ID 在同方向同会话内唯一，处理器实际退出后才可重用。接收端通过身份和信封检查后，对 `call` 依次检查名称、重复 ID、执行容量和方法是否存在。
 
-两端 SDK 发送普通 `call` 时省略 `generation`。若请求附带此字段，须为 1 至 `9007199254740991` 的整数。`0`、小数、字符串、布尔值和 `null` 均会在分派前得到 `invalidMessage`。普通调用按 `session` 和 `document` 识别目标，`generation` 只做格式检查。`ready`、`confirm` 和 `retire` 还须匹配当前代际。见 [Schema 与两端共用的调用样本](../../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json)。
+SDK 发送 `call`、`event` 和 `cancel` 时省略 `generation`。这三类请求按 `session` 和 `document` 识别目标。若附带 `generation`，接收端只检查它是否为 1 至 `9007199254740991` 的整数，允许与当前代际不同。事件和取消仍需协商对应能力。`ready`、`confirm` 和 `retire` 必须携带 `generation` 并匹配当前代际。
+
+原始报文中的越界数值在解析时即返回 `invalidPayload`。通过解析和会话检查后，`generation` 为零、负数、小数或非数值时返回 `invalidMessage`，不调用处理器、不分发事件，也不取消正在执行的请求。见 [Schema 与两端共用的代际样本](../../Tests/JavascriptBridgeKitTests/Fixtures/call-generation.json)。
 
 调用名和事件名使用 ASCII 点分段，如 `native.echo`、`app.notice`。每段须以小写英文字母开头，后续允许大小写字母和数字。至少两段，总长不超过 96 字节，`bridge.` 为保留前缀。
 
