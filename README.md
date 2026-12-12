@@ -25,7 +25,9 @@
 | 网页 → Swift | [Swift](Examples/BridgeDemo/App/Echo.swift) 在首次加载前注册 `native.echo` | `await sdk.ready()` 成功后，执行 `await sdk.call("native.echo", { text: "你好" })` |
 | Swift → 网页 | [网页](Examples/BridgeDemo/App/Web/index.html) 在入口注册 `web.echo` | `bridge.state == .ready` 且网页方法已注册时，执行 `try await bridge.call("web.echo", Echo(text: "你好"), as: Echo.self)` |
 
-两端交换相同的 [Echo 数据](Contracts/v1/echo.json)。复用 Demo 整份网页时，还需注册 `native.identity`。参见 [DemoSession.swift](Examples/BridgeDemo/App/DemoSession.swift) 中的加载与状态观察。页面结束通信时调用 [`invalidate()`](docs/agent-integration.md#卸载与解绑)。
+两端交换相同的 [Echo 数据](Contracts/v1/echo.json)。如果用完整的 Demo 网页替换[接入示例的 `echo.html`](docs/agent-integration.md#复用完整的-demo-网页)，加载前还要注册 `native.identity`。网页就绪后先点「网页调原生」。示例收到 `native.echo` 且桥接状态为 `.ready` 时，才会启用「原生调网页」。
+
+加载与状态观察见 [DemoSession.swift](Examples/BridgeDemo/App/DemoSession.swift)。页面结束通信时调用 [`invalidate()`](docs/agent-integration.md#卸载与解绑)。
 
 ## 文档
 

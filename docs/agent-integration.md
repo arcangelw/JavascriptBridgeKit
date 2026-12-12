@@ -138,7 +138,14 @@ struct ContentView: View {
 2. 等状态为 `ready`，点「原生调网页」，原生应显示「原生收到：来自 App」。两次调用都使用[同一数据结构](../Contracts/v1/echo.json)，输入不同便于分辨方向。
 3. 将 Swift **调用处**的 `web.echo` 改成 `web.missing` 再运行。点按钮应看到 `methodNotFound`，网页发起的回显仍成功。
 
-示例只处理单页。需要重载、替换视图或保留隐藏页时，由页面拥有者控制关闭时机，按实例和 `generation` 丢弃旧操作的结果。参见 [DemoSession](../Examples/BridgeDemo/App/DemoSession.swift)、[场景容器](../Examples/BridgeDemo/App/DemoSceneController.swift)、[UIKit](../Examples/BridgeDemo/App/BridgeViewController.swift) 和 [SwiftUI](../Examples/BridgeDemo/App/BridgeScreen.swift)。复用 [Demo 网页](../Examples/BridgeDemo/App/Web/index.html)时，另需按 `DemoSession` 注册 `native.identity`，输入为 `BridgeNull`，结果为 `String`。
+示例只处理单页。需要重载、替换视图或保留隐藏页时，由页面拥有者控制关闭时机，按实例和 `generation` 丢弃旧操作的结果。参见 [DemoSession](../Examples/BridgeDemo/App/DemoSession.swift)、[场景容器](../Examples/BridgeDemo/App/DemoSceneController.swift)、[UIKit](../Examples/BridgeDemo/App/BridgeViewController.swift) 和 [SwiftUI](../Examples/BridgeDemo/App/BridgeScreen.swift)。
+
+### 复用完整的 Demo 网页
+
+1. 用 [Demo 的 `index.html`](../Examples/BridgeDemo/App/Web/index.html) 全文替换 `echo.html` 的内容，保留文件名和资源配置。如果做过缺失方法测试，先把 Swift 调用名改回 `web.echo`。
+2. 保留 `native.echo`，在 `openPage()` 加载页面前另加一行 `try candidate.register("native.identity", input: BridgeNull.self, output: String.self) { _ in "演示" }`。
+3. 运行 App，等网页显示「就绪 · 演示」。完整网页注册 `web.echo` 后，启动时只调用 `native.identity`。先点网页里的「网页调原生」，看到 `native.echo 回显一致`。
+4. 本指南的 `native.echo` 处理器会把 `webRegistered` 设为 `true`。它和 `state == .ready` 同时成立时，「原生调网页」才会启用。点该按钮后，原生应显示「原生收到：来自 App」。
 
 ## 来源授权
 
