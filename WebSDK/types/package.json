@@ -1,0 +1,10 @@
+{
+  "name": "javascriptbridgekit-types",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": { ".": { "types": "./index.d.ts" } },
+  "files": ["index.d.ts", "README.md"]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "javascriptbridgekit-maintenance",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "generate": "node generate.mjs",
+    "check:template": "node verify-template.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "node tests/package-consumer.mjs"
+  },
+  "devDependencies": {"ajv":"8.17.1","typescript": "5.9.3"}
+}
