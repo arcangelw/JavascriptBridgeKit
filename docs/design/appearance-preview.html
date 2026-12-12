@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>库存同步 · JavascriptBridgeKit 交互设计稿</title>
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    :root {
+      color-scheme: light dark;
+      font: 100%/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      --paper: #e5ebe9; --title: #193632; --note: #405955; --rule: #a7bab6;
+      --picked: #164c47; --selected: #e3fbf4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0b1418; --title: #e0eeeb; --note: #afc3c1; --rule: #425855;
+        --picked: #8ee1ce; --selected: #0b2421;
+      }
+    }
+    body { margin: 0; background: var(--paper); color: var(--title); overflow-wrap: anywhere }
+    main { max-width: 72rem; margin: auto; padding: clamp(1rem, 3.2vw, 3rem) }
+    h1, h2, p, figure, fieldset { margin: 0 }
+    h1 { font-size: clamp(1.6rem, 3.1vw, 2.25rem); letter-spacing: -.035em }
+    header { margin-bottom: 1.8rem }
+    header p, aside p { color: var(--note); font-size: .93rem }
+    .brand, figcaption, .row, label { display: flex; align-items: center; gap: .5rem }
+    .brand { font-size: .88rem; font-weight: 650; margin-bottom: 1.1rem; flex-wrap: wrap }
+    .brand span { margin-left: auto; color: var(--note); font-weight: 500 }
+    svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.8; flex: none }
+    .board { display: grid; grid-template-columns: 12rem repeat(2, minmax(0, 1fr)); gap: 1.5rem }
+    aside, figure, .row > * { min-width: 0 }
+    fieldset { padding: 0; border: 0; min-width: 0 }
+    legend, figcaption { padding: 0; font-weight: 650; font-size: .94rem; margin-bottom: .75rem }
+    button, label { font: inherit; cursor: pointer; min-height: 44px; border-radius: .75rem }
+    label { position: relative; padding: .55rem .75rem; font-size: .94rem }
+    label:focus-within, button:focus-visible { outline: 3px solid var(--accent, var(--picked)); outline-offset: 3px }
+    input { accent-color: var(--picked); margin: 0; width: 1.05rem; height: 1.05rem }
+    .choices { display: grid; gap: .22rem }
+    @supports selector(label:has(:checked)) {
+      .choices input { position: absolute; opacity: 0 }
+      .choices label:has(:checked) { background: var(--picked); color: var(--selected); font-weight: 650 }
+      .choices label:has(:checked)::after { content: "✓"; margin-left: auto }
+    }
+    aside section { border-block: 1px solid var(--rule); margin-block: 1rem; padding-block: .6rem }
+    aside p { line-height: 1.7; font-size: .84rem; margin-top: .8rem }
+    button { padding: .55em .9em; background: transparent; border: 1px solid currentColor; color: inherit; font-weight: 600 }
+    button:active { transform: translateY(1px) }
+    button:disabled { cursor: default; color: var(--muted); border: 1px dashed currentColor; background: transparent }
+    aside button { width: 100% }
+    .screen {
+      color-scheme: light;
+      --base: #edf2f1; --surface: #f8faf9; --tint: #e1f0eb; --ink: #15312f;
+      --muted: #384e4b; --accent: #005550; --on-accent: #f4fffb; --warning: #832b22; --line: #b4cac4;
+      color: var(--ink); background: var(--base); border: 1px solid var(--line);
+      box-shadow: 0 10px 26px #102b2810; padding: 1.1rem; border-radius: 1.65rem;
+      display: grid; gap: 1rem; min-width: 0; font-size: 1rem;
+    }
+    .dark {
+      color-scheme: dark;
+      --base: #111c20; --surface: #19282b; --tint: #1c3737; --ink: #e9f6f1;
+      --muted: #b0c7c4; --accent: #73e1cd; --on-accent: #0d2723; --warning: #ffb8a4; --line: #405557;
+    }
+    .contrast .screen {
+      --muted: var(--ink); --line: var(--ink); --accent: #003732; --warning: #64160d;
+    }
+    .contrast .dark { --accent: #aaffed; --warning: #ffddd1 }
+    .large .screen { font-size: 1.5rem }
+    .row { justify-content: space-between; flex-wrap: wrap }
+    h2 { font-size: 1.24em; line-height: 1.25 }
+    .badge, .caption { font-size: .87em; font-weight: 600 }
+    .badge, .number { color: var(--accent) }
+    .caption, .hint, .direction { color: var(--muted) }
+    .panel { background: var(--surface); border-radius: 1.05rem; padding: 1em; min-width: 0 }
+    .web { background: var(--tint) }
+    .stock { margin-block: .75em; gap: 1em }
+    .number { font-size: 3.25em; line-height: 1.15; font-weight: 650; letter-spacing: -.04em; font-variant-numeric: tabular-nums }
+    .box { width: 4.25em; height: 4.25em; color: var(--accent); stroke-width: 2.3; stroke-linejoin: round }
+    .actions { display: flex; flex-wrap: wrap; gap: .55em }
+    .actions button { flex: 1 1 7em; color: var(--accent); font-size: .94em }
+    .actions .primary:enabled { background: var(--accent); color: var(--on-accent); border-color: var(--accent) }
+    .native { font-size: 1.45em; margin: .2em 0 .5em; font-weight: 650 }
+    .hint, .direction { font-size: .88em }
+    .waiting { display: grid; align-content: center; gap: .8em; min-height: 12.5rem }
+    .trace { border-top: 1px solid var(--line); padding: 1em .25em 0; min-width: 0 }
+    code { display: block; margin-block: .35em; font: 600 .94em/1.45 ui-monospace, Menlo, monospace }
+    .error { color: var(--warning) }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+    @media (max-width: 62rem) {
+      .board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem }
+      aside { grid-column: 1/-1 }
+      .choices, aside section { display: flex; flex-wrap: wrap; gap: .4rem }
+      aside section { border: 0; padding: 0; margin: .5rem 0 }
+      aside button { width: auto; margin-left: auto }
+      aside p { margin-top: .25rem }
+      header { margin-bottom: 1rem }
+    }
+    @media (max-width: 44rem) {
+      .board { grid-template-columns: minmax(0, 1fr) }
+      .screen { padding: .85rem }
+      aside button { margin: 0 }
+    }
+    @media (max-width: 26rem) {
+      .large .box { display: none }
+      .panel { padding: .8em }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h18m-5-5 5 5-5 5M22 17H4m5-5-5 5 5 5"/></svg>
+        JavascriptBridgeKit <span>离线交互稿 · 库存模块</span>
+      </div>
+      <h1>同一次入库，两种外观</h1>
+      <p>点「入库 +1」观察原生和网页的数量，再试「异常样本」，检查网页是否保留有效值。</p>
+    </header>
+    <noscript>请开启 JavaScript 查看本地交互稿。</noscript>
+    <div class="board">
+      <aside aria-label="对照设置">
+        <fieldset>
+          <legend>页面状态</legend>
+          <div class="choices">
+            <label><input type="radio" name="phase" value="loading">正在载入</label>
+            <label><input type="radio" name="phase" value="activating">正在握手</label>
+            <label><input type="radio" name="phase" value="ready" checked>已就绪</label>
+            <label><input type="radio" name="phase" value="unsynced">入库未同步</label>
+            <label><input type="radio" name="phase" value="denied">来源被拒</label>
+            <label><input type="radio" name="phase" value="terminated">进程终止</label>
+          </div>
+        </fieldset>
+        <section aria-label="预览选项">
+          <label><input type="checkbox" id="contrast">增强对比度</label>
+          <label><input type="checkbox" id="large">放大文字</label>
+          <button id="reset">重置示例</button>
+        </section>
+        <p>两侧共用一份模拟数据。切换状态会重置场景。实际 App 跟随系统外观。</p>
+        <p>本页用于讨论布局与反馈，未连接 WebKit。</p>
+      </aside>
+      <figure>
+        <figcaption>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+          浅色外观
+        </figcaption>
+        <article class="screen" aria-label="浅色库存示例"></article>
+      </figure>
+      <figure>
+        <figcaption>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9.4 9.4 0 0 1 10 3a9.4 9.4 0 1 0 11 11Z"/></svg>
+          深色外观
+        </figcaption>
+        <article class="screen dark" aria-label="深色库存示例"></article>
+      </figure>
+    </div>
+    <p class="sr" role="status" id="announcement"></p>
+  </main>
+  <template id="inventory">
+    <div class="row">
+      <h2>库存同步</h2>
+      <span class="badge"></span>
+    </div>
+    <section class="panel">
+      <p class="caption">原生仓库 · Swift</p>
+      <p class="native"></p>
+      <div class="actions">
+        <button class="primary" data-action="add">入库 +1</button>
+        <button data-action="module">卸载模块</button>
+      </div>
+    </section>
+    <section class="panel web">
+      <p class="caption">网页商品 · A1</p>
+      <div class="content">
+        <div class="row stock">
+          <div><strong class="number"></strong> 件可售</div>
+          <svg class="box" viewBox="0 0 80 80" aria-hidden="true">
+            <path d="M7 22 39 6l34 16-33 17Z" fill="currentColor" fill-opacity=".18"/>
+            <path d="M7 22v35l33 17V39Zm33 17 33-17v35L40 74Z"/>
+            <path d="m20 16 33 16v14l9-5V27L29 11" fill="currentColor" fill-opacity=".3"/>
+            <path d="m15 49 14 7m-14 0 9 4.5"/>
+          </svg>
+        </div>
+        <div class="actions">
+          <button data-action="read">读取库存</button>
+          <button data-action="sample">异常样本</button>
+        </div>
+      </div>
+      <div class="waiting" hidden>
+        <strong></strong>
+        <p class="hint"></p>
+        <button data-action="recover"></button>
+      </div>
+    </section>
+    <section class="trace">
+      <p class="direction"></p>
+      <code></code>
+      <p class="result"></p>
+    </section>
+  </template>
+  <script>
+    const screens = document.querySelectorAll(".screen")
+    const states = {
+      loading: ["载入中", "正在载入库存页", "页面载入后，仍需确认桥接状态。", "navigation"],
+      activating: ["握手中", "库存页已载入", "等待网页与原生确认，暂时无法读取库存。", "activating"],
+      denied: ["来源被拒", "此页面无权访问库存", "原生业务进入 0 次。", "forbiddenOrigin"],
+      terminated: ["连接中断", "网页内容进程已结束", "重新载入后再读取库存。", "processTerminated"]
+    }
+    let quantity
+    let displayedQuantity
+    let installed
+    let phase
+
+    function render(direction, method, result, failed = false) {
+      const ready = phase === "ready"
+      const blocked = phase === "denied" || phase === "terminated"
+      for (const screen of screens) {
+        const select = selector => screen.querySelector(selector)
+        select(".badge").textContent = ready ? "✓ 已就绪" : states[phase][0]
+        select(".badge").classList.toggle("error", blocked)
+        select(".native").textContent = `A1 · ${quantity} 件`
+        select('[data-action="add"]').disabled = !ready || !installed || displayedQuantity !== quantity
+        select('[data-action="module"]').textContent = installed ? "卸载模块" : "安装模块"
+        select(".content").hidden = !ready && phase !== "activating"
+        for (const button of select(".content").querySelectorAll("button")) button.disabled = !ready
+        select(".waiting").hidden = ready
+        select(".number").textContent = displayedQuantity ?? "待确认"
+        if (!ready) {
+          select(".waiting strong").textContent = states[phase][1]
+          select(".waiting p").textContent = states[phase][2]
+          select(".waiting button").hidden = !blocked
+          select(".waiting button").textContent = phase === "denied" ? "回到允许页" : "重新载入"
+        }
+        select(".direction").textContent = direction
+        select("code").textContent = method
+        select(".result").classList.toggle("error", failed)
+        select(".result").textContent = result
+      }
+      document.querySelector("#announcement").textContent = `${direction}，${method}，${result}`
+    }
+
+    function start(nextPhase) {
+      quantity = 7
+      displayedQuantity = null
+      installed = true
+      phase = nextPhase === "unsynced" ? "ready" : nextPhase
+      document.querySelector(`input[value="${nextPhase}"]`).checked = true
+      if (nextPhase === "unsynced") {
+        quantity = 8
+        displayedQuantity = 7
+        render("原生 → 网页 · 事件", "inventory.changed", "已入库，网页未同步。请重新读取库存，避免重复入库。", true)
+        return
+      }
+      if (phase === "ready") act("read")
+      else render("页面状态", states[phase][3], states[phase][1], ["denied", "terminated"].includes(phase))
+    }
+
+    function showStock(route, method, value) {
+      if (!Number.isSafeInteger(value) || value < 0) {
+        return render(route, method, `数量为字符串，仍显示 ${displayedQuantity} 件。`, true)
+      }
+      displayedQuantity = value
+      document.querySelector('input[value="ready"]').checked = true
+      render(route, method, method === "inventory.read"
+        ? `已读取 ${value} 件，字段校验通过。`
+        : `网页已同步为 ${value} 件。`)
+    }
+
+    function act(action) {
+      if (action === "recover") return start("ready")
+      if (action === "module") {
+        installed = !installed
+        return render("原生模块", "Inventory", installed ? "已安装，可重新读取。" : "已卸载，再次读取可查看错误。")
+      }
+      if (action === "add") {
+        quantity += 1
+        return showStock("原生 → 网页 · 事件", "inventory.changed", quantity)
+      }
+      const method = action === "sample" ? "inventory.sample" : "inventory.read"
+      const route = "网页 → 原生 · 调用"
+      if (!installed) return render(route, method, "methodNotFound · 请先安装模块。", true)
+      showStock(route, method, action === "sample" ? String(quantity) : quantity)
+    }
+
+    for (const screen of screens) {
+      screen.append(document.querySelector("#inventory").content.cloneNode(true))
+      screen.addEventListener("click", event => {
+        const button = event.target.closest("[data-action]")
+        if (!button || button.disabled) return
+        act(button.dataset.action)
+        if (button.dataset.action === "recover") screen.querySelector('[data-action="read"]').focus()
+      })
+    }
+    for (const choice of document.querySelectorAll('input[name="phase"]')) {
+      choice.addEventListener("change", () => start(choice.value))
+    }
+    for (const option of document.querySelectorAll('input[type="checkbox"]')) {
+      option.addEventListener("change", () => document.body.classList.toggle(option.id, option.checked))
+    }
+    document.querySelector("#reset").addEventListener("click", () => start("ready"))
+    start("ready")
+  </script>
+</body>
+</html>

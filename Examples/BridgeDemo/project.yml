@@ -1,0 +1,73 @@
+name: BridgeDemo
+options:
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "16.0"
+  projectFormat: xcode15_0
+  createIntermediateGroups: true
+packages:
+  JavascriptBridgeKit:
+    path: ../..
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  BridgeDemo:
+    type: application
+    platform: iOS
+    sources: [App]
+    info:
+      path: Info.plist
+      properties:
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: BridgeDemo
+                UISceneClassName: UIWindowScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).DemoSceneDelegate
+    dependencies:
+      - package: JavascriptBridgeKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.javascriptbridgekit.demo
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+  BridgeDemoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+      - ../../Tests/JavascriptBridgeKitTests
+    dependencies:
+      - target: BridgeDemo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.javascriptbridgekit.demo.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/BridgeDemo.app/BridgeDemo
+        BUNDLE_LOADER: $(TEST_HOST)
+  BridgeDemoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: BridgeDemo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.javascriptbridgekit.demo.uitests
+        TEST_TARGET_NAME: BridgeDemo
+schemes:
+  BridgeDemo:
+    build:
+      targets:
+        BridgeDemo: all
+    test:
+      targets: [BridgeDemoTests, BridgeDemoUITests]
